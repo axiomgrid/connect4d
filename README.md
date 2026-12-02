@@ -20,10 +20,11 @@ https://axiomgrid.github.io/connect4d/
    - [6. Physics, AI & Move Confirmation](#6-physics-ai--move-confirmation)
    - [7. Tactical Assist & Dimension Inspector](#7-tactical-assist--dimension-inspector)
    - [8. Aesthetics, Themes & Audio Synthesizer](#8-aesthetics-themes--audio-synthesizer)
-4. [Keyboard Shortcuts Reference](#keyboard-shortcuts-reference)
-5. [Key Features & Architecture](#key-features--architecture)
-6. [How to Run and Host](#how-to-run-and-host)
-7. [Author & License](#author--license)
+4. [🌐 Two-Browser Multiplayer (Serverless WebRTC + JSON-RPC)](#-two-browser-multiplayer-serverless-webrtc--json-rpc)
+5. [Keyboard Shortcuts Reference](#keyboard-shortcuts-reference)
+6. [Key Features & Architecture](#key-features--architecture)
+7. [How to Run and Host](#how-to-run-and-host)
+8. [Author & License](#author--license)
 
 ---
 
@@ -102,7 +103,7 @@ Because human vision is 3D, slicing a 4D object along its major planes reveals a
 - **2-Click Confirm vs. 1-Click Instant:**
   - *2-Click Confirm (Default):* First click locks the cell/column for inspection; second click (or `Enter`) confirms the move.
   - *1-Click Instant:* Places the piece immediately upon clicking.
-- **Game Modes:** 1-Player vs. AI, 2-Player Pass-and-Play, and AI vs. AI exhibition (pausable with `Space`).
+- **Game Modes:** 1-Player vs. AI, 2-Player Pass-and-Play, **Two-Browser P2P Multiplayer (WebRTC)**, and AI vs. AI exhibition (pausable with `Space`).
 - **AI Engine:** Heuristic evaluation engine with 2-ply minimax lookahead on Master difficulty.
 
 ### 7. Tactical Assist & Dimension Inspector
@@ -120,6 +121,25 @@ Because human vision is 3D, slicing a 4D object along its major planes reveals a
 
 ---
 
+## 🌐 Two-Browser Multiplayer (Serverless WebRTC + JSON-RPC)
+
+You can play a single synchronized 4D match across **two different browsers, tabs, or computers** with zero backend server using built-in **WebRTC DataChannels (`RTCPeerConnection`)** and a **JSON-RPC 2.0** sync protocol:
+
+1. **Player 1 (Host):** Click **🌐 P2P: Local** in the top bar (or press `W`), choose your side (**Player 1** or **Player 2**), and click **📡 Generate Offer Code** → **📋 Copy Offer**. Send the code to Player 2 (Discord, chat, email, etc.).
+2. **Player 2 (Guest):** Open Connect 4D in another browser, click **🌐 P2P: Local → 📥 Join Match**, paste Player 1's Offer Code, and click **📥 Accept Offer & Create Answer** → **📋 Copy Answer**. Send the Answer Code back to Player 1.
+3. **Player 1 (Host):** Paste Player 2's Answer Code and click **🔗 Connect to Peer**.
+
+Once linked:
+- **Turn Enforcement:** Each browser controls only its assigned side (**Player 1** or **Player 2**), while both players watch 4D piece placements, drop animations, timeline undo/redo/jumps, physics mode changes, and victory screens live in real time.
+- **Utilities:** Swap sides, trigger a manual full-state resync, measure link latency with peer pings (`p2p.ping`), send quick reactions/chat messages, start a new synced game, or disconnect back to Local mode at any time.
+
+### Network, NAT & Firewall Notes
+- **How NAT traversal works:** Because the game is 100% serverless, WebRTC uses **UDP** (SCTP over DTLS) with public **STUN** servers (`stun.l.google.com:19302`, `stun1.l.google.com:19302`) plus local host candidates.
+- **Works reliably on:** Two browsers on the same machine, most home/mobile routers (full-cone / restricted-cone NAT), and standard non-isolated local networks.
+- **Known limitations:** Strict **Symmetric NATs**, **client-isolated Wi-Fi**, or **school/corporate firewalls that block outbound UDP** can prevent direct peer-to-peer hole-punching because no **TURN** relay server is bundled in this static HTML file.
+
+---
+
 ## Keyboard Shortcuts Reference
 
 | Key | Action |
@@ -129,6 +149,7 @@ Because human vision is 3D, slicing a 4D object along its major planes reveals a
 | <kbd>&larr;</kbd> / <kbd>U</kbd> | Undo / Step back in history |
 | <kbd>&rarr;</kbd> / <kbd>R</kbd> | Redo / Step forward in history |
 | <kbd>N</kbd> | Start new game |
+| <kbd>W</kbd> | Open / Close Two-Browser P2P Multiplayer modal |
 | <kbd>F</kbd> | Toggle distraction-free Fullscreen mode |
 | <kbd>O</kbd> | Open Game & Assist Settings modal |
 | <kbd>X</kbd> | Open Dimension Inspector & Diagonal ID Key |
@@ -157,8 +178,23 @@ Because human vision is 3D, slicing a 4D object along its major planes reveals a
 
 ## Key Features & Architecture
 
-- **Zero Build Step:** The entire game runs from a single HTML file with no Node.js, Webpack, or npm dependencies.
-- **Hardware-Accelerated HTML5 Canvas:** The 3D engine computes perspective transformations and depth sorting natively on an HTML5 `<canvas>`.
-- **SVG Overlay Layer:** Winning lines and 2D hyper-diagonals are rendered via dynamic SVG overlays with vector precision.
-- **State Compression:** Game state URLs use bitwise packing into Base64URL parameters, allowing complex board states to be shared via short URLs.
+- **Zero Build Step:** The entire game runs from a single HTML file (`index.html`) with no Node.js, Webpack, or npm build pipeline.
+- **Serverless WebRTC + JSON-RPC 2.0 Multiplayer:** Direct two-browser peer-to-peer synchronization over `RTCPeerConnection` DataChannels with compressed Base64URL signaling codes (`C4DZ1:` / `C4D1:`), turn enforcement, automatic resync on mismatch, RTT pings, and peer chat.
+- **On-Demand HTML5 Canvas 3D Engine:** Computes perspective transformations and depth sorting natively on an HTML5 `<canvas>` and pauses rendering automatically when idle, hidden, or backgrounded to minimize CPU/battery usage.
+- **Cached Threat Analysis & Diffed 2D SVG/DOM Updates:** Caches 520-line threat scans per board version, diffs cell class updates on hover, and caches 2D cell coordinates for the SVG winning-line and ghost-diagonal overlay layer.
+- **State Compression & Local Preferences:** Shareable game URLs (`?g=...`) pack full board history and settings into a compact binary Base64URL string, while user preferences (aesthetic, theme, sound, assist toggles, AI difficulty, 3D layout, and guide acknowledgment) persist automatically in `localStorage`.
 - **Full Touch and Mobile Support:** Supports desktop mouse drag rotation as well as single-finger touch interaction on mobile devices.
+
+---
+
+## How to Run and Host
+
+- **Play online:** Visit [https://axiomgrid.github.io/connect4d/](https://axiomgrid.github.io/connect4d/).
+- **Run locally:** Open `index.html` directly in any modern browser, or serve the folder with any static file server (e.g. `python3 -m http.server 8000` and open `http://localhost:8000`).
+- **Host anywhere:** Deploy `index.html` as-is to GitHub Pages, Netlify, Cloudflare Pages, or any static host — no backend server is required, including for two-browser WebRTC P2P multiplayer.
+
+---
+
+## Author & License
+
+Created by **Lorenzo Granado** (2026) — [github.com/axiomgrid](https://github.com/axiomgrid).

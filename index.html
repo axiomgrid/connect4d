@@ -419,6 +419,25 @@
     .shake-attention {
       animation: shakeAttention 0.4s ease-in-out;
     }
+
+    @keyframes p2pPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .p2p-dot-pulse {
+      animation: p2pPulse 1.3s infinite ease-in-out;
+    }
+    #p2p-toast-container {
+      pointer-events: none;
+    }
+    .p2p-toast-item {
+      pointer-events: auto;
+      animation: p2pToastIn 0.2s ease-out;
+    }
+    @keyframes p2pToastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
   </style>
 </head>
 <body class="bg-grid-pattern font-sans antialiased selection:bg-cyan-500 selection:text-slate-950 flex flex-col h-screen overflow-hidden">
@@ -521,8 +540,13 @@
           </div>
         </div>
 
-        <!-- Header Right Buttons: Dimension Inspector, Fullscreen, Guide, Settings -->
+        <!-- Header Right Buttons: P2P Multiplayer, Dimension Inspector, Fullscreen, Guide, Settings -->
         <div class="flex items-center gap-1 shrink-0 ml-auto lg:ml-0">
+          <button id="btn-p2p-open" onclick="toggleP2PModal(true)" title="Two-Browser P2P Multiplayer (WebRTC + JSON-RPC) (Shortcut: W)" class="btn-sci px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold flex items-center gap-1.5" style="background: var(--bg-cell); color: var(--text-main); border: 1.5px solid var(--border-subpanel);">
+            <span id="p2p-header-dot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+            <span id="p2p-header-label" class="whitespace-nowrap">🌐 P2P: Local</span>
+          </button>
+
           <button onclick="toggleInspectorModal(true)" title="Open Dimension Inspector & Diagonal ID Key (Shortcut: X)" class="btn-sci px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold flex items-center gap-1" style="background: var(--bg-cell); color: var(--text-main); border: 1.5px solid var(--border-subpanel);">
             <svg class="w-3.5 h-3.5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
             <span class="hidden sm:inline">Inspector</span>
@@ -990,6 +1014,214 @@
     </div>
   </div>
 
+  <!-- ================= P2P FLOATING TOAST NOTIFICATIONS ================= -->
+  <div id="p2p-toast-container" class="fixed bottom-3 right-3 z-40 flex flex-col gap-2 max-w-xs w-full px-2 sm:px-0"></div>
+
+  <!-- ================= TWO-BROWSER P2P MULTIPLAYER MODAL (WEBRTC + JSON-RPC 2.0) ================= -->
+  <div id="p2p-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+    <div class="glass-panel rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 border border-cyan-500/30 shadow-2xl">
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800 gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="p2p-modal-dot" class="w-3 h-3 rounded-full bg-slate-400 shrink-0"></span>
+          <div class="min-w-0">
+            <h3 class="font-display font-bold text-sm sm:text-base text-white tracking-wide truncate">
+              🌐 TWO-BROWSER P2P MULTIPLAYER
+            </h3>
+            <p class="text-[10px] font-mono text-slate-400">
+              Serverless WebRTC DataChannel &bull; JSON-RPC 2.0 Sync Protocol
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="p2p-status-pill" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider" style="background: var(--bg-subpanel); color: var(--text-muted); border: 1px solid var(--border-subpanel);">
+            LOCAL
+          </span>
+          <button onclick="toggleP2PModal(false)" class="p-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 hover:text-white" title="Close (Esc)">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Feedback Banner -->
+      <div id="p2p-feedback" class="hidden mt-3 px-3 py-2 rounded-xl text-xs font-mono font-bold"></div>
+
+      <!-- SETUP VIEW (Shown when not yet connected) -->
+      <div id="p2p-setup-view" class="mt-4 space-y-4 text-xs">
+        <!-- Mode Tabs: Host vs Join -->
+        <div class="flex p-1 rounded-xl gap-1" style="background: var(--bg-control); border: 1px solid var(--border-subpanel);">
+          <button id="p2p-tab-host" onclick="P2P.switchTab('host')" class="flex-1 px-3 py-2 rounded-lg font-mono font-bold text-xs transition-all">
+            📡 Host Match (Player 1)
+          </button>
+          <button id="p2p-tab-join" onclick="P2P.switchTab('join')" class="flex-1 px-3 py-2 rounded-lg font-mono font-bold text-xs transition-all">
+            📥 Join Match (Player 2)
+          </button>
+        </div>
+
+        <!-- HOST PANEL -->
+        <div id="p2p-host-panel" class="space-y-3.5">
+          <!-- Side Selection -->
+          <div class="glass-subpanel rounded-xl p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">1. Choose Your Side</span>
+              <span id="p2p-host-physics-badge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded" style="background: var(--bg-cell); color: var(--text-muted); border: 1px solid var(--border-subpanel);">
+                Physics: Gravity Y-Drop
+              </span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="p2p-seat-p1" onclick="P2P.selectHostSeat(1)" class="btn-sci px-3 py-2 rounded-xl font-mono font-bold flex items-center justify-center gap-2">
+                <span class="w-3 h-3 rounded-full token-p1 inline-block shrink-0"></span>
+                <span>Player 1 (First)</span>
+              </button>
+              <button id="p2p-seat-p2" onclick="P2P.selectHostSeat(2)" class="btn-sci px-3 py-2 rounded-xl font-mono font-bold flex items-center justify-center gap-2">
+                <span class="w-3 h-3 rounded-full token-p2 inline-block shrink-0"></span>
+                <span>Player 2 (Second)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Step 2: Generate Offer -->
+          <div class="glass-subpanel rounded-xl p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">2. Generate &amp; Send Offer Code</span>
+              <div class="flex items-center gap-1.5">
+                <button id="p2p-btn-gen-offer" onclick="P2P.createOffer()" class="btn-sci px-3 py-1.5 rounded-lg font-mono font-bold text-[11px]" style="background: var(--p1-color); color: #ffffff; border: 1px solid var(--p1-border);">
+                  📡 Generate Offer Code
+                </button>
+                <button id="p2p-btn-copy-offer" onclick="P2P.copyField('p2p-offer-out', 'Offer Code')" disabled class="btn-sci px-3 py-1.5 rounded-lg font-mono font-bold text-[11px] disabled:opacity-40 disabled:pointer-events-none" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel);">
+                  📋 Copy Offer
+                </button>
+              </div>
+            </div>
+            <textarea id="p2p-offer-out" readonly rows="3" class="w-full rounded-lg p-2.5 font-mono text-[11px] focus:outline-none select-text" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel); user-select: text; -webkit-user-select: text;" placeholder="Click 'Generate Offer Code' above, then send the code to your opponent (Discord, chat, email, etc.)..."></textarea>
+          </div>
+
+          <!-- Step 3: Paste Answer & Connect -->
+          <div class="glass-subpanel rounded-xl p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">3. Paste Peer's Answer Code</span>
+              <button id="p2p-btn-connect" onclick="P2P.acceptAnswer()" disabled class="btn-sci px-3.5 py-1.5 rounded-lg font-mono font-bold text-[11px] disabled:opacity-40 disabled:pointer-events-none" style="background: #10b981; color: #ffffff; border: 1px solid #059669;">
+                🔗 Connect to Peer
+              </button>
+            </div>
+            <textarea id="p2p-answer-in" rows="3" class="w-full rounded-lg p-2.5 font-mono text-[11px] focus:outline-none select-text" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel); user-select: text; -webkit-user-select: text;" placeholder="Paste the Answer Code sent back by Player 2 here..."></textarea>
+          </div>
+        </div>
+
+        <!-- JOIN PANEL -->
+        <div id="p2p-join-panel" class="hidden space-y-3.5">
+          <!-- Step 1: Paste Offer & Generate Answer -->
+          <div class="glass-subpanel rounded-xl p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">1. Paste Host's Offer Code</span>
+              <button id="p2p-btn-accept-offer" onclick="P2P.acceptOfferAndCreateAnswer()" class="btn-sci px-3 py-1.5 rounded-lg font-mono font-bold text-[11px]" style="background: var(--p1-color); color: #ffffff; border: 1px solid var(--p1-border);">
+                📥 Accept Offer &amp; Create Answer
+              </button>
+            </div>
+            <textarea id="p2p-offer-in" rows="3" class="w-full rounded-lg p-2.5 font-mono text-[11px] focus:outline-none select-text" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel); user-select: text; -webkit-user-select: text;" placeholder="Paste the Offer Code you received from the Host here..."></textarea>
+          </div>
+
+          <!-- Step 2: Copy Answer back to Host -->
+          <div class="glass-subpanel rounded-xl p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">2. Send Answer Code Back to Host</span>
+              <button id="p2p-btn-copy-answer" onclick="P2P.copyField('p2p-answer-out', 'Answer Code')" disabled class="btn-sci px-3 py-1.5 rounded-lg font-mono font-bold text-[11px] disabled:opacity-40 disabled:pointer-events-none" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel);">
+                📋 Copy Answer
+              </button>
+            </div>
+            <textarea id="p2p-answer-out" readonly rows="3" class="w-full rounded-lg p-2.5 font-mono text-[11px] focus:outline-none select-text" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel); user-select: text; -webkit-user-select: text;" placeholder="Your Answer Code will appear here. Send it to the Host — the match links automatically once they connect!"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- CONNECTED DASHBOARD VIEW (Shown once DataChannel is open) -->
+      <div id="p2p-connected-view" class="hidden mt-4 space-y-4 text-xs">
+        <!-- Session Summary Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="glass-subpanel rounded-xl p-3">
+            <div class="text-[10px] font-mono uppercase text-slate-400">Your Seat</div>
+            <div id="p2p-conn-seat" class="font-display font-bold text-sm mt-0.5" style="color: var(--p1-color);">PLAYER 1</div>
+            <div id="p2p-conn-role" class="text-[10px] font-mono text-slate-400 mt-0.5">Role: Host</div>
+          </div>
+          <div class="glass-subpanel rounded-xl p-3">
+            <div class="text-[10px] font-mono uppercase text-slate-400">Turn Enforcement</div>
+            <div id="p2p-conn-turn" class="font-display font-bold text-sm mt-0.5" style="color: var(--text-main);">YOUR TURN</div>
+            <div class="text-[10px] font-mono text-slate-400 mt-0.5">Each browser plays its own side</div>
+          </div>
+          <div class="glass-subpanel rounded-xl p-3">
+            <div class="text-[10px] font-mono uppercase text-slate-400">Link Health</div>
+            <div id="p2p-conn-rtt" class="font-display font-bold text-sm mt-0.5 text-emerald-400">CONNECTED</div>
+            <div id="p2p-conn-ice" class="text-[10px] font-mono text-slate-400 mt-0.5">ICE: connected</div>
+          </div>
+        </div>
+
+        <!-- Utilities Bar -->
+        <div class="glass-subpanel rounded-xl p-3.5 space-y-2.5">
+          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">Match &amp; Sync Utilities</div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="P2P.swapSides()" class="btn-sci px-3 py-1.5 rounded-lg font-mono font-bold text-[11px]" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel);">
+              🔄 Swap Sides
+            </button>
+            <button onclick="P2P.forceResync()" class="btn-sci px-3 py-1.5 rounded-lg font-mono font-bold text-[11px]" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel);">
+              🔁 Manual Resync
+            </button>
+            <button onclick="P2P.sendPing()" class="btn-sci px-3 py-1.5 rounded-lg font-mono font-bold text-[11px]" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel);">
+              📡 Ping Peer
+            </button>
+            <button onclick="resetGame()" class="btn-sci px-3 py-1.5 rounded-lg font-mono font-bold text-[11px]" style="background: var(--p1-soft); color: var(--p1-color); border: 1px solid var(--p1-color);">
+              🆕 New Synced Game
+            </button>
+            <button onclick="P2P.disconnect(true)" class="btn-sci px-3 py-1.5 rounded-lg font-mono font-bold text-[11px] ml-auto" style="background: rgba(239, 68, 68, 0.14); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.45);">
+              🔌 Disconnect to Local
+            </button>
+          </div>
+        </div>
+
+        <!-- Peer Chat & JSON-RPC Event Log -->
+        <div class="glass-subpanel rounded-xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">Peer Chat &amp; RPC Sync Feed</span>
+            <div class="flex flex-wrap gap-1">
+              <button onclick="P2P.sendChat('👋 Ready!')" class="btn-sci px-2 py-0.5 rounded text-[10px] font-mono font-bold" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel);">👋 Ready</button>
+              <button onclick="P2P.sendChat('🔥 Nice move!')" class="btn-sci px-2 py-0.5 rounded text-[10px] font-mono font-bold" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel);">🔥 Nice!</button>
+              <button onclick="P2P.sendChat('🤔 Thinking...')" class="btn-sci px-2 py-0.5 rounded text-[10px] font-mono font-bold" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel);">🤔 Thinking</button>
+              <button onclick="P2P.sendChat('⚡ GG!')" class="btn-sci px-2 py-0.5 rounded text-[10px] font-mono font-bold" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel);">⚡ GG</button>
+            </div>
+          </div>
+          <div id="p2p-chat-log" class="h-36 overflow-y-auto rounded-lg p-2.5 font-mono text-[11px] space-y-1 select-text" style="background: var(--bg-cell); border: 1px solid var(--border-subpanel); user-select: text; -webkit-user-select: text;"></div>
+          <form onsubmit="event.preventDefault(); P2P.submitChatInput();" class="flex gap-2">
+            <input id="p2p-chat-input" type="text" maxlength="240" placeholder="Send a message to your peer..." class="flex-1 rounded-lg px-3 py-1.5 font-mono text-xs focus:outline-none select-text" style="background: var(--bg-cell); color: var(--text-main); border: 1px solid var(--border-subpanel); user-select: text; -webkit-user-select: text;">
+            <button type="submit" class="btn-sci px-4 py-1.5 rounded-lg font-mono font-bold text-xs" style="background: var(--p1-color); color: #ffffff;">
+              Send
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Network, NAT & Firewall Notes -->
+      <details class="mt-4 glass-subpanel rounded-xl px-3.5 py-2.5 text-[11px] font-mono">
+        <summary class="cursor-pointer font-bold select-none" style="color: var(--text-muted);">
+          ℹ️ Network, NAT &amp; Firewall Notes (STUN / Serverless UDP)
+        </summary>
+        <div class="mt-2 space-y-1.5 text-[11px] leading-relaxed" style="color: var(--text-muted);">
+          <p>&bull; <strong>How NAT traversal works:</strong> Serverless WebRTC uses <strong>UDP</strong> (SCTP over DTLS) with public <strong>STUN</strong> servers (<code>stun.l.google.com:19302</code>, <code>stun1.l.google.com:19302</code>) plus local host candidates.</p>
+          <p>&bull; <strong>Works reliably on:</strong> Two browsers/tabs on the same machine, most home/mobile routers (full-cone / restricted-cone NAT), and standard non-isolated local networks.</p>
+          <p>&bull; <strong>Known limitations:</strong> Strict <strong>Symmetric NATs</strong>, <strong>client-isolated Wi-Fi</strong>, or <strong>school/corporate firewalls blocking outbound UDP</strong> can prevent direct P2P hole-punching because no <strong>TURN</strong> relay server is bundled in this static HTML file.</p>
+        </div>
+      </details>
+
+      <!-- Modal Footer -->
+      <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+        <button id="p2p-btn-reset-setup" onclick="P2P.resetSetup()" class="btn-sci px-3 py-1.5 rounded-xl font-mono text-xs font-bold" style="background: var(--bg-subpanel); color: var(--text-muted); border: 1px solid var(--border-subpanel);">
+          Reset Handshake
+        </button>
+        <button onclick="toggleP2PModal(false)" class="btn-sci px-5 py-2 rounded-xl font-display text-xs font-bold uppercase tracking-wider" style="background: var(--p1-color); color: #ffffff;">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= HOW 4D WORKS // TESSERACT GUIDE MODAL ================= -->
   <div id="guide-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
     <div class="glass-panel rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 border border-cyan-500/30 shadow-2xl">
@@ -1129,15 +1361,26 @@
           </div>
         </div>
 
-        <!-- 9. Keyboard Shortcuts Table -->
+        <!-- 9. Two-Browser P2P Multiplayer -->
         <div class="glass-subpanel rounded-xl p-4">
-          <h4 class="font-display font-bold text-amber-300 text-xs uppercase tracking-wider mb-2.5">9. Complete Keyboard Shortcuts Reference</h4>
+          <h4 class="font-display font-bold text-emerald-300 text-xs uppercase tracking-wider mb-2">9. Two-Browser P2P Multiplayer (Serverless WebRTC + JSON-RPC 2.0) [W]</h4>
+          <ul class="space-y-1.5 text-xs font-mono">
+            <li>&bull; <strong>Host (Player 1):</strong> Click <strong>🌐 P2P: Local</strong> in the top bar (or press <code class="font-mono">W</code>), choose your side (Player 1 or Player 2), click <strong>📡 Generate Offer Code</strong> &rarr; <strong>📋 Copy Offer</strong>, and send it to your opponent.</li>
+            <li>&bull; <strong>Guest (Player 2):</strong> Open Connect 4D in another browser, click <strong>🌐 P2P: Local &rarr; 📥 Join Match</strong>, paste the Offer Code, click <strong>📥 Accept Offer &amp; Create Answer</strong> &rarr; <strong>📋 Copy Answer</strong>, and send it back to the Host.</li>
+            <li>&bull; <strong>Link &amp; Play:</strong> Host pastes the Answer Code and clicks <strong>🔗 Connect to Peer</strong>. Turn enforcement ensures each browser only controls its assigned side while moves, animations, undos, physics switches, and victories sync live. Includes side swapping, manual state resync, RTT ping, and peer chat.</li>
+          </ul>
+        </div>
+
+        <!-- 10. Keyboard Shortcuts Table -->
+        <div class="glass-subpanel rounded-xl p-4">
+          <h4 class="font-display font-bold text-amber-300 text-xs uppercase tracking-wider mb-2.5">10. Complete Keyboard Shortcuts Reference</h4>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
             <div><kbd class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">Enter</kbd> Confirm locked move</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">Esc</kbd> Unlock / Close Modal</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">&larr;</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">U</kbd> Back (Previous State)</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">&rarr;</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">R</kbd> Forward (Next State)</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">N</kbd> New Game</div>
+            <div><kbd class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">W</kbd> P2P Multiplayer (WebRTC)</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">F</kbd> Fullscreen Boards</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">O</kbd> Open Settings</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">X</kbd> Dimension Inspector</div>
@@ -1370,6 +1613,7 @@
 
     const state = {
       board: new Uint8Array(TOTAL_CELLS),
+      boardVersion: 0,
       currentPlayer: 1,
       moveHistory: [],
       redoStack: [],
@@ -1539,6 +1783,13 @@
       const target = resolveTargetCell(rawCellIdx);
       if (target === -1) return;
 
+      if (typeof P2P !== 'undefined' && P2P.isConnected() && !P2P.canLocalAct()) {
+        state.hoveredCell = rawCellIdx;
+        updateInspectorUI(target);
+        P2P.notifyNotYourTurn();
+        return;
+      }
+
       if (!state.confirmMove) {
         state.selectedTargetCell = -1;
         commitMove(target);
@@ -1557,12 +1808,18 @@
       }
     }
 
-    function commitMove(resolvedIdx) {
+    function commitMove(resolvedIdx, isRemote = false) {
       if (state.gameOver || state.aiThinking) return false;
       if (resolvedIdx < 0 || state.board[resolvedIdx] !== 0) return false;
+      if (!isRemote && typeof P2P !== 'undefined' && P2P.isConnected() && !P2P.canLocalAct()) {
+        P2P.notifyNotYourTurn();
+        return false;
+      }
 
       const player = state.currentPlayer;
+      const moveIndex = state.moveHistory.length;
       state.board[resolvedIdx] = player;
+      bumpBoardVersion();
       state.moveHistory.push({ cell: resolvedIdx, player });
       state.redoStack = [];
       state.hintCell = -1;
@@ -1587,6 +1844,9 @@
         state.winningLine = winLine;
         playSynthSound('win');
         syncAllUI();
+        if (!isRemote && typeof P2P !== 'undefined' && P2P.isConnected()) {
+          P2P.notifyMove(resolvedIdx, player, moveIndex);
+        }
         return true;
       }
 
@@ -1595,12 +1855,19 @@
         state.winner = 0;
         state.winningLine = null;
         syncAllUI();
+        if (!isRemote && typeof P2P !== 'undefined' && P2P.isConnected()) {
+          P2P.notifyMove(resolvedIdx, player, moveIndex);
+        }
         return true;
       }
 
       state.currentPlayer = player === 1 ? 2 : 1;
       syncAllUI();
-      scheduleAIIfNeeded();
+      if (!isRemote && typeof P2P !== 'undefined' && P2P.isConnected()) {
+        P2P.notifyMove(resolvedIdx, player, moveIndex);
+      } else {
+        scheduleAIIfNeeded();
+      }
       return true;
     }
 
@@ -1610,6 +1877,7 @@
         aiTimeoutId = null;
       }
       if (state.gameOver) return;
+      if (typeof P2P !== 'undefined' && P2P.isConnected()) return;
 
       const isAITurn =
         (state.playerMode === '1p' && state.currentPlayer === 2) ||
@@ -1659,7 +1927,19 @@
       return null;
     }
 
+    let threatAnalysisCache = {
+      version: -1,
+      result: { p1Threats: new Set(), p2Threats: new Set() }
+    };
+
+    function bumpBoardVersion() {
+      state.boardVersion++;
+    }
+
     function analyzeThreats() {
+      if (threatAnalysisCache.version === state.boardVersion) {
+        return threatAnalysisCache.result;
+      }
       const p1Threats = new Set();
       const p2Threats = new Set();
 
@@ -1680,7 +1960,9 @@
         else if (p2Count === 3 && p1Count === 0 && emptyCell !== -1) p2Threats.add(emptyCell);
       }
 
-      return { p1Threats, p2Threats };
+      const result = { p1Threats, p2Threats };
+      threatAnalysisCache = { version: state.boardVersion, result };
+      return result;
     }
 
     /* ==========================================================================
@@ -1845,6 +2127,10 @@
 
     function triggerAIHint() {
       if (state.gameOver || state.aiThinking) return;
+      if (typeof P2P !== 'undefined' && P2P.isConnected() && !P2P.canLocalAct()) {
+        P2P.notifyNotYourTurn();
+        return;
+      }
       const best = computeBestAIMove(state.currentPlayer, 'master');
       if (best !== -1) {
         state.hintCell = best;
@@ -1928,21 +2214,42 @@
       }
     }
 
+    const BASE_CELL_BTN_CLASS = 'micro-cell rounded bg-slate-900/90 border border-slate-800/90 flex items-center justify-center p-0.5 focus:outline-none';
+    const BASE_CELL_TOKEN_CLASS = 'w-full h-full rounded-full transition-all duration-150 pointer-events-none block';
+    let cellCenters2DCache = null;
+
+    function invalidate2DCellCenterCache() {
+      cellCenters2DCache = null;
+    }
+
+    function get2DCellCenter(cellIdx, wrapRect) {
+      if (!cellCenters2DCache) {
+        cellCenters2DCache = new Array(TOTAL_CELLS);
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          const el = cellDomElements[i]?.btn;
+          if (!el) continue;
+          const r = el.getBoundingClientRect();
+          cellCenters2DCache[i] = {
+            x: r.left - wrapRect.left + r.width / 2,
+            y: r.top - wrapRect.top + r.height / 2
+          };
+        }
+      }
+      return cellCenters2DCache[cellIdx] || null;
+    }
+
     function sync2DMatrixUI() {
       const { p1Threats, p2Threats } = analyzeThreats();
       const targetCell = getActivePreviewTargetCell();
       const targetCoords = targetCell >= 0 ? fromIndex(targetCell) : null;
-      const winSet = new Set(state.winningLine ? state.winningLine.cells : []);
+      const winSet = state.winningLine ? new Set(state.winningLine.cells) : null;
       const lastMoveCell = state.moveHistory.length > 0 ? state.moveHistory[state.moveHistory.length - 1].cell : -1;
 
       for (const macro of macroBoardElements) {
         const mw = Number(macro.dataset.w);
         const mz = Number(macro.dataset.z);
-        if (targetCoords && targetCoords.w === mw && targetCoords.z === mz) {
-          macro.classList.add('macro-hovered');
-        } else {
-          macro.classList.remove('macro-hovered');
-        }
+        const shouldHover = Boolean(targetCoords && targetCoords.w === mw && targetCoords.z === mz);
+        macro.classList.toggle('macro-hovered', shouldHover);
       }
 
       for (let idx = 0; idx < TOTAL_CELLS; idx++) {
@@ -1950,49 +2257,54 @@
         const val = state.board[idx];
         const coords = fromIndex(idx);
 
-        btn.className = 'micro-cell rounded bg-slate-900/90 border border-slate-800/90 flex items-center justify-center p-0.5 focus:outline-none';
-        token.className = 'w-full h-full rounded-full transition-all duration-150 pointer-events-none block';
+        let btnCls = BASE_CELL_BTN_CLASS;
+        let tokenCls = BASE_CELL_TOKEN_CLASS;
 
         if (state.physicsMode === 'gravity' && targetCoords && !state.gameOver) {
           if (coords.w === targetCoords.w && coords.z === targetCoords.z && coords.x === targetCoords.x) {
-            btn.classList.add(state.currentPlayer === 1 ? 'col-highlight-p1' : 'col-highlight-p2');
+            btnCls += state.currentPlayer === 1 ? ' col-highlight-p1' : ' col-highlight-p2';
           }
         }
 
         if (state.threatRadar && val === 0 && !state.gameOver) {
           const isP1T = p1Threats.has(idx);
           const isP2T = p2Threats.has(idx);
-          if (isP1T && isP2T) btn.classList.add('threat-ring-both');
-          else if (isP1T) btn.classList.add('threat-ring-p1');
-          else if (isP2T) btn.classList.add('threat-ring-p2');
+          if (isP1T && isP2T) btnCls += ' threat-ring-both';
+          else if (isP1T) btnCls += ' threat-ring-p1';
+          else if (isP2T) btnCls += ' threat-ring-p2';
         }
 
         if (state.hintCell === idx && val === 0 && !state.gameOver) {
-          btn.classList.add('ring-2', 'ring-amber-400', 'animate-pulse');
+          btnCls += ' ring-2 ring-amber-400 animate-pulse';
         }
 
         if (state.selectedTargetCell === idx && val === 0 && !state.gameOver) {
-          btn.classList.add('ring-2', 'ring-amber-500');
+          btnCls += ' ring-2 ring-amber-500';
         }
 
         if (val === 1) {
-          token.classList.add('token-p1');
+          tokenCls += ' token-p1';
         } else if (val === 2) {
-          token.classList.add('token-p2');
+          tokenCls += ' token-p2';
         } else if (idx === targetCell && !state.gameOver) {
-          token.classList.add(state.currentPlayer === 1 ? 'ghost-p1' : 'ghost-p2');
+          tokenCls += state.currentPlayer === 1 ? ' ghost-p1' : ' ghost-p2';
         }
 
-        if (idx === lastMoveCell && val !== 0 && !winSet.has(idx)) {
-          btn.classList.add('ring-1', val === 1 ? 'ring-cyan-300' : 'ring-orange-300');
+        const isWinCell = Boolean(winSet && winSet.has(idx));
+        if (idx === lastMoveCell && val !== 0 && !isWinCell) {
+          btnCls += val === 1 ? ' ring-1 ring-cyan-300' : ' ring-1 ring-orange-300';
         }
 
-        if (winSet.has(idx)) {
-          btn.classList.add('win-cell-highlight', 'ring-2', 'ring-white');
+        if (isWinCell) {
+          btnCls += ' win-cell-highlight ring-2 ring-white';
         }
+
+        if (btn.className !== btnCls) btn.className = btnCls;
+        if (token.className !== tokenCls) token.className = tokenCls;
       }
 
       render2DWinningLaser();
+      if (typeof request3DRender === 'function') request3DRender();
     }
 
     function render2DWinningLaser() {
@@ -2001,14 +2313,18 @@
       if (!svg || !wrapper) return;
       svg.innerHTML = '';
 
+      const ghostCell = !state.gameOver ? getActivePreviewTargetCell() : -1;
+      const needsGhost = state.ghostLines && ghostCell >= 0;
+      const needsWin = Boolean(state.winningLine);
+      if (!needsGhost && !needsWin) return;
+
       const wrapRect = wrapper.getBoundingClientRect();
       if (wrapRect.width === 0) return;
 
       const isPaper = state.aesthetic === 'paper';
       const isLight = state.themeMode === 'light';
-      const ghostCell = !state.gameOver ? getActivePreviewTargetCell() : -1;
 
-      if (state.ghostLines && ghostCell >= 0) {
+      if (needsGhost) {
         const ghostCatalog = getActiveGhostLinesCatalog(ghostCell);
         const curPlayer = state.currentPlayer;
         const p1Stroke = isPaper ? (isLight ? '#1d4ed8' : '#60a5fa') : (isLight ? '#0284c7' : '#00f2fe');
@@ -2019,10 +2335,8 @@
           const entry = ghostCatalog.list[idx];
           const gLine = entry.lineObj;
           const pts = gLine.cells.map(cIdx => {
-            const el = cellDomElements[cIdx]?.btn;
-            if (!el) return null;
-            const r = el.getBoundingClientRect();
-            return { x: r.left - wrapRect.left + r.width / 2, y: r.top - wrapRect.top + r.height / 2, cIdx };
+            const center = get2DCellCenter(cIdx, wrapRect);
+            return center ? { x: center.x, y: center.y, cIdx } : null;
           }).filter(Boolean);
 
           if (pts.length === 4) {
@@ -2100,15 +2414,7 @@
 
       if (!state.winningLine) return;
 
-      const points = state.winningLine.cells.map(idx => {
-        const el = cellDomElements[idx]?.btn;
-        if (!el) return null;
-        const r = el.getBoundingClientRect();
-        return {
-          x: r.left - wrapRect.left + r.width / 2,
-          y: r.top - wrapRect.top + r.height / 2
-        };
-      }).filter(Boolean);
+      const points = state.winningLine.cells.map(idx => get2DCellCenter(idx, wrapRect)).filter(Boolean);
 
       if (points.length < 4) return;
 
@@ -2142,19 +2448,31 @@
     const ctx3D = canvas3D.getContext('2d');
     let projectedNodesCache = [];
     let activeCubeScreenCenters = [];
+    let render3DRafId = null;
+
+    function request3DRender() {
+      if (!state.show3D) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (render3DRafId !== null) return;
+      render3DRafId = requestAnimationFrame(render3DScene);
+    }
 
     function resize3DCanvas() {
       const wrapper = document.getElementById('canvas-3d-wrapper');
       if (!wrapper) return;
       const rect = wrapper.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
-      canvas3D.width = Math.max(280, Math.floor(rect.width * dpr));
-      canvas3D.height = Math.max(240, Math.floor(rect.height * dpr));
+      const nextW = Math.max(280, Math.floor(rect.width * dpr));
+      const nextH = Math.max(240, Math.floor(rect.height * dpr));
+      if (canvas3D.width !== nextW) canvas3D.width = nextW;
+      if (canvas3D.height !== nextH) canvas3D.height = nextH;
+      request3DRender();
     }
 
     /* Dynamically fits the 2D Matrix Box so its total height (including W headers,
        4 macro rows, and bottom legend bar) never clips vertically or horizontally */
     function fit2DMatrixBox() {
+      invalidate2DCellCenterCache();
       const bodyEl = document.getElementById('panel-2d-body');
       const fitBox = document.getElementById('matrix-fit-box');
       if (!bodyEl || !fitBox) return;
@@ -2312,6 +2630,11 @@
     }
 
     function render3DScene(now) {
+      render3DRafId = null;
+      if (!state.show3D) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const frameTime = typeof now === 'number' ? now : performance.now();
+
       const dpr = window.devicePixelRatio || 1;
       const width = canvas3D.width;
       const height = canvas3D.height;
@@ -2331,7 +2654,7 @@
 
       const activeAnimMap = new Map();
       state.fallingTokens = state.fallingTokens.filter(anim => {
-        const elapsed = now - anim.startTime;
+        const elapsed = frameTime - anim.startTime;
         if (elapsed >= anim.duration) return false;
         const t = elapsed / anim.duration;
         const easeOut = 1 - Math.pow(1 - t, 3);
@@ -2608,7 +2931,7 @@
 
             if (isGhost) {
               ctx3D.save();
-              const pulse = 0.88 + 0.14 * Math.sin(now * 0.008);
+              const pulse = 0.88 + 0.14 * Math.sin(frameTime * 0.008);
               const r = baseRadius * 1.15 * pulse;
               ctx3D.beginPath();
               ctx3D.arc(sx, sy, r, 0, Math.PI * 2);
@@ -2867,7 +3190,13 @@
         }
       }
 
-      requestAnimationFrame(render3DScene);
+      const needsContinuousFrame =
+        state.fallingTokens.length > 0 ||
+        state.isDragging3D ||
+        (!state.gameOver && targetCell >= 0);
+      if (needsContinuousFrame) {
+        request3DRender();
+      }
     }
 
     /* ==========================================================================
@@ -2930,6 +3259,15 @@
       state.dragDistance = 0;
       state.lastMouseX = e.clientX;
       state.lastMouseY = e.clientY;
+      request3DRender();
+    });
+
+    canvas3D.addEventListener('mouseleave', () => {
+      if (!state.isDragging3D && state.hoveredCell !== -1) {
+        state.hoveredCell = -1;
+        updateInspectorUI(state.selectedTargetCell >= 0 ? state.selectedTargetCell : -1);
+        sync2DMatrixUI();
+      }
     });
 
     window.addEventListener('mousemove', (e) => {
@@ -2944,6 +3282,7 @@
         }
         state.lastMouseX = e.clientX;
         state.lastMouseY = e.clientY;
+        request3DRender();
         return;
       }
 
@@ -2978,6 +3317,7 @@
             if (hitCube >= 0) {
               state.selectedCubeIdx = hitCube;
               updateSelectedCubeBadge();
+              request3DRender();
             }
           }
         }
@@ -2996,6 +3336,7 @@
         state.dragDistance = 0;
         state.lastMouseX = e.touches[0].clientX;
         state.lastMouseY = e.touches[0].clientY;
+        request3DRender();
       }
     }, { passive: true });
 
@@ -3011,6 +3352,7 @@
         }
         state.lastMouseX = e.touches[0].clientX;
         state.lastMouseY = e.touches[0].clientY;
+        request3DRender();
       }
     }, { passive: true });
 
@@ -3143,19 +3485,32 @@
       const p2Card = document.getElementById('p2-card');
       const p1Badge = document.getElementById('p1-turn-badge');
       const p2Badge = document.getElementById('p2-turn-badge');
+      const p1LabelEl = document.getElementById('p1-label');
+      const p2LabelEl = document.getElementById('p2-label');
+      const p2pActive = typeof P2P !== 'undefined' && P2P.isConnected();
+      const localSeat = p2pActive ? P2P.getLocalSeat() : 0;
+
+      if (p2pActive && p1LabelEl && p2LabelEl) {
+        p1LabelEl.textContent = localSeat === 1 ? 'P1 (YOU)' : 'P1 (PEER)';
+        p2LabelEl.textContent = localSeat === 2 ? 'P2 (YOU)' : 'P2 (PEER)';
+      }
 
       if (state.currentPlayer === 1 && !state.gameOver) {
         p1Card.className = 'col-span-6 md:col-span-3 rounded-lg px-2 sm:px-2.5 py-1 transition-all player-card-p1-active flex flex-wrap sm:flex-nowrap items-center justify-between gap-1';
         p2Card.className = 'col-span-6 md:col-span-3 rounded-lg px-2 sm:px-2.5 py-1 transition-all player-card-inactive flex flex-wrap sm:flex-nowrap items-center justify-between gap-1';
         p1Badge.classList.remove('hidden');
         p2Badge.classList.add('hidden');
-        p1Badge.textContent = state.playerMode === 'ai' ? 'AI-1 TURN' : 'YOUR TURN';
+        p1Badge.textContent = p2pActive
+          ? (localSeat === 1 ? 'YOUR TURN' : 'PEER TURN')
+          : (state.playerMode === 'ai' ? 'AI-1 TURN' : 'YOUR TURN');
       } else if (state.currentPlayer === 2 && !state.gameOver) {
         p1Card.className = 'col-span-6 md:col-span-3 rounded-lg px-2 sm:px-2.5 py-1 transition-all player-card-inactive flex flex-wrap sm:flex-nowrap items-center justify-between gap-1';
         p2Card.className = 'col-span-6 md:col-span-3 rounded-lg px-2 sm:px-2.5 py-1 transition-all player-card-p2-active flex flex-wrap sm:flex-nowrap items-center justify-between gap-1';
         p1Badge.classList.add('hidden');
         p2Badge.classList.remove('hidden');
-        p2Badge.textContent = state.aiThinking ? 'AI THINKING...' : (state.playerMode === '1p' ? 'AI TURN' : (state.playerMode === 'ai' ? 'AI-2 TURN' : 'P2 TURN'));
+        p2Badge.textContent = p2pActive
+          ? (localSeat === 2 ? 'YOUR TURN' : 'PEER TURN')
+          : (state.aiThinking ? 'AI THINKING...' : (state.playerMode === '1p' ? 'AI TURN' : (state.playerMode === 'ai' ? 'AI-2 TURN' : 'P2 TURN')));
       }
 
       const pauseBtn = document.getElementById('btn-ai-pause');
@@ -3249,9 +3604,13 @@
         } else {
           const winP1 = state.winner === 1;
           banner.className = `glass-panel rounded-xl px-3 py-1.5 transition-all shrink-0 ${winP1 ? 'victory-banner-p1' : 'victory-banner-p2'}`;
-          const winnerName = winP1
-            ? (state.playerMode === 'ai' ? 'AI-1 (PLAYER 1)' : 'PLAYER 1')
-            : (state.playerMode === '1p' ? 'TACTICAL AI' : (state.playerMode === 'ai' ? 'AI-2 (PLAYER 2)' : 'PLAYER 2'));
+          const winnerName = p2pActive
+            ? (winP1
+              ? (localSeat === 1 ? 'PLAYER 1 (YOU)' : 'PLAYER 1 (PEER)')
+              : (localSeat === 2 ? 'PLAYER 2 (YOU)' : 'PLAYER 2 (PEER)'))
+            : (winP1
+              ? (state.playerMode === 'ai' ? 'AI-1 (PLAYER 1)' : 'PLAYER 1')
+              : (state.playerMode === '1p' ? 'TACTICAL AI' : (state.playerMode === 'ai' ? 'AI-2 (PLAYER 2)' : 'PLAYER 2')));
           const accentColor = winP1 ? 'var(--p1-color)' : 'var(--p2-color)';
 
           title.textContent = `${winnerName} WINS THE TESSERACT!`;
@@ -3275,6 +3634,7 @@
       updateSelectedCubeBadge();
       fit2DMatrixBox();
       sync2DMatrixUI();
+      if (typeof P2P !== 'undefined' && P2P.syncUI) P2P.syncUI();
     }
 
     function recalculateGameStatusFromBoard() {
@@ -3300,33 +3660,41 @@
       }
     }
 
-    function undoMove() {
+    function undoMove(isRemote = false) {
       if (state.moveHistory.length === 0 || state.aiThinking) return;
       if (state.playerMode === 'ai') state.aiPaused = true;
       const last = state.moveHistory.pop();
       state.board[last.cell] = 0;
+      bumpBoardVersion();
       state.redoStack.push(last);
       state.hintCell = -1;
       state.selectedTargetCell = -1;
       recalculateGameStatusFromBoard();
       playSynthSound('hover');
       syncAllUI();
+      if (!isRemote && typeof P2P !== 'undefined' && P2P.isConnected()) {
+        P2P.notifyAction('game.undo');
+      }
     }
 
-    function redoMove() {
+    function redoMove(isRemote = false) {
       if (state.redoStack.length === 0 || state.aiThinking) return;
       if (state.playerMode === 'ai') state.aiPaused = true;
       const next = state.redoStack.pop();
       state.board[next.cell] = next.player;
+      bumpBoardVersion();
       state.moveHistory.push(next);
       state.hintCell = -1;
       state.selectedTargetCell = -1;
       recalculateGameStatusFromBoard();
       playSynthSound(next.player === 1 ? 'placeP1' : 'placeP2');
       syncAllUI();
+      if (!isRemote && typeof P2P !== 'undefined' && P2P.isConnected()) {
+        P2P.notifyAction('game.redo');
+      }
     }
 
-    function jumpToState(targetMoveCount) {
+    function jumpToState(targetMoveCount, isRemote = false) {
       if (state.aiThinking) return;
       if (state.playerMode === 'ai') state.aiPaused = true;
       while (state.moveHistory.length > targetMoveCount && state.moveHistory.length > 0) {
@@ -3339,19 +3707,24 @@
         state.board[next.cell] = next.player;
         state.moveHistory.push(next);
       }
+      bumpBoardVersion();
       state.hintCell = -1;
       state.selectedTargetCell = -1;
       recalculateGameStatusFromBoard();
       playSynthSound('hover');
       syncAllUI();
+      if (!isRemote && typeof P2P !== 'undefined' && P2P.isConnected()) {
+        P2P.notifyAction('game.jump', { targetMoveCount });
+      }
     }
 
-    function resetGame() {
+    function resetGame(isRemote = false) {
       if (aiTimeoutId) {
         clearTimeout(aiTimeoutId);
         aiTimeoutId = null;
       }
       state.board.fill(0);
+      bumpBoardVersion();
       state.currentPlayer = 1;
       state.moveHistory = [];
       state.redoStack = [];
@@ -3364,10 +3737,14 @@
       state.fallingTokens = [];
       playSynthSound('hover');
       syncAllUI();
-      scheduleAIIfNeeded();
+      if (!isRemote && typeof P2P !== 'undefined' && P2P.isConnected()) {
+        P2P.notifyAction('game.reset');
+      } else {
+        scheduleAIIfNeeded();
+      }
     }
 
-    function setPhysicsMode(mode) {
+    function setPhysicsMode(mode, isRemote = false) {
       state.physicsMode = mode;
       state.selectedTargetCell = -1;
       const gravBtn = document.getElementById('mode-gravity-btn');
@@ -3380,6 +3757,83 @@
         gravBtn.className = 'flex-1 px-2.5 py-1.5 rounded-md font-mono font-medium transition-all text-slate-400 hover:text-slate-200';
       }
       syncAllUI();
+      if (!isRemote && typeof P2P !== 'undefined' && P2P.isConnected()) {
+        P2P.notifyAction('game.setPhysics', { physicsMode: mode });
+      }
+    }
+
+    const PREFS_STORAGE_KEY = 'connect4d_prefs_v1';
+    let isBootstrappingPrefs = false;
+
+    function saveUserPreferences() {
+      if (isBootstrappingPrefs) return;
+      try {
+        if (typeof localStorage === 'undefined') return;
+        const payload = {
+          guideAcknowledged: state.guideAcknowledged,
+          aesthetic: state.aesthetic,
+          themeMode: state.themeMode,
+          soundEnabled: state.soundEnabled,
+          confirmMove: state.confirmMove,
+          threatRadar: state.threatRadar,
+          ghostLines: state.ghostLines,
+          distinctLineColors: state.distinctLineColors,
+          uniqueLinesOnly: state.uniqueLinesOnly,
+          aiDifficulty: state.aiDifficulty,
+          layout3D: state.layout3D
+        };
+        localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(payload));
+      } catch (e) {
+        // Ignore storage quota / private mode restrictions
+      }
+    }
+
+    function syncSoundButtonUI() {
+      const onIcon = document.getElementById('sound-on-icon');
+      const offIcon = document.getElementById('sound-off-icon');
+      const lbl = document.getElementById('sound-status-label');
+      if (onIcon) onIcon.classList.toggle('hidden', !state.soundEnabled);
+      if (offIcon) offIcon.classList.toggle('hidden', state.soundEnabled);
+      if (lbl) lbl.textContent = state.soundEnabled ? 'Sound ON' : 'Sound OFF';
+    }
+
+    function loadUserPreferences() {
+      try {
+        if (typeof localStorage === 'undefined') return;
+        const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (!saved || typeof saved !== 'object') return;
+
+        isBootstrappingPrefs = true;
+        if (saved.aesthetic === 'paper' || saved.aesthetic === 'scifi') {
+          state.aesthetic = saved.aesthetic;
+          document.documentElement.setAttribute('data-aesthetic', saved.aesthetic);
+        }
+        if (saved.themeMode === 'light' || saved.themeMode === 'dark') {
+          state.themeMode = saved.themeMode;
+          document.documentElement.setAttribute('data-theme', saved.themeMode);
+        }
+        if (typeof saved.soundEnabled === 'boolean') state.soundEnabled = saved.soundEnabled;
+        if (typeof saved.confirmMove === 'boolean') state.confirmMove = saved.confirmMove;
+        if (typeof saved.threatRadar === 'boolean') state.threatRadar = saved.threatRadar;
+        if (typeof saved.ghostLines === 'boolean') state.ghostLines = saved.ghostLines;
+        if (typeof saved.distinctLineColors === 'boolean') state.distinctLineColors = saved.distinctLineColors;
+        if (typeof saved.uniqueLinesOnly === 'boolean') state.uniqueLinesOnly = saved.uniqueLinesOnly;
+        if (['casual', 'tactical', 'master'].includes(saved.aiDifficulty)) {
+          state.aiDifficulty = saved.aiDifficulty;
+        }
+        if (['all10', 'grid5x2', 'w-only', 'z-only', 'diag-only'].includes(saved.layout3D)) {
+          state.layout3D = saved.layout3D;
+        }
+        if (saved.guideAcknowledged === true) {
+          state.guideAcknowledged = true;
+        }
+      } catch (e) {
+        // Ignore malformed or blocked storage
+      } finally {
+        isBootstrappingPrefs = false;
+      }
     }
 
     function setConfirmMove(enabled) {
@@ -3394,17 +3848,22 @@
         offBtn.className = 'flex-1 px-2.5 py-1.5 rounded-md font-mono font-medium transition-all bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
         onBtn.className = 'flex-1 px-2.5 py-1.5 rounded-md font-mono font-medium transition-all text-slate-400 hover:text-slate-200';
       }
+      saveUserPreferences();
       syncAllUI();
     }
 
-    function setPlayerMode(mode) {
+    function setPlayerMode(mode, opts = {}) {
+      if (typeof P2P !== 'undefined' && P2P.isConnected() && mode !== '2p') {
+        P2P.showToast('Disconnect P2P first to switch to AI modes.', 'warn');
+        return;
+      }
       if (aiTimeoutId) {
         clearTimeout(aiTimeoutId);
         aiTimeoutId = null;
       }
       state.aiThinking = false;
       state.playerMode = mode;
-      state.aiPaused = false;
+      state.aiPaused = Boolean(opts.pauseAI);
       state.selectedTargetCell = -1;
 
       const aiBtn = document.getElementById('vs-ai-btn');
@@ -3452,6 +3911,7 @@
       state.aiDifficulty = diff;
       const sel = document.getElementById('ai-difficulty');
       if (sel && sel.value !== diff) sel.value = diff;
+      saveUserPreferences();
     }
 
     function syncAssistButtonsUI() {
@@ -3483,12 +3943,14 @@
 
     function toggleThreatRadar() {
       state.threatRadar = !state.threatRadar;
+      saveUserPreferences();
       syncAssistButtonsUI();
       sync2DMatrixUI();
     }
 
     function toggleGhostLines() {
       state.ghostLines = !state.ghostLines;
+      saveUserPreferences();
       syncAssistButtonsUI();
       updateGhostLegendBar(getActivePreviewTargetCell());
       sync2DMatrixUI();
@@ -3496,6 +3958,7 @@
 
     function toggleDistinctColors() {
       state.distinctLineColors = !state.distinctLineColors;
+      saveUserPreferences();
       syncAssistButtonsUI();
       updateGhostLegendBar(getActivePreviewTargetCell());
       sync2DMatrixUI();
@@ -3503,6 +3966,7 @@
 
     function toggleUniqueLines() {
       state.uniqueLinesOnly = !state.uniqueLinesOnly;
+      saveUserPreferences();
       syncAssistButtonsUI();
       updateGhostLegendBar(getActivePreviewTargetCell());
       sync2DMatrixUI();
@@ -3510,10 +3974,8 @@
 
     function toggleSound() {
       state.soundEnabled = !state.soundEnabled;
-      document.getElementById('sound-on-icon').classList.toggle('hidden', !state.soundEnabled);
-      document.getElementById('sound-off-icon').classList.toggle('hidden', state.soundEnabled);
-      const lbl = document.getElementById('sound-status-label');
-      if (lbl) lbl.textContent = state.soundEnabled ? 'Sound ON' : 'Sound OFF';
+      syncSoundButtonUI();
+      saveUserPreferences();
       if (state.soundEnabled) playSynthSound('hover');
     }
 
@@ -3532,6 +3994,7 @@
     function setAesthetic(aes) {
       state.aesthetic = aes;
       document.documentElement.setAttribute('data-aesthetic', aes);
+      saveUserPreferences();
       syncThemeAestheticButtons();
       sync2DMatrixUI();
       playSynthSound('hover');
@@ -3540,6 +4003,7 @@
     function setThemeMode(theme) {
       state.themeMode = theme;
       document.documentElement.setAttribute('data-theme', theme);
+      saveUserPreferences();
       syncThemeAestheticButtons();
       updateGhostLegendBar(getActivePreviewTargetCell());
       sync2DMatrixUI();
@@ -3630,12 +4094,15 @@
         cam.pitch = 0.08;
       }
       playSynthSound('hover');
+      request3DRender();
     }
 
     function set3DLayout(mode) {
       state.layout3D = mode;
       const sel = document.getElementById('cube-Layout-select');
       if (sel && sel.value !== mode) sel.value = mode;
+      saveUserPreferences();
+      request3DRender();
     }
 
     /* Modals & Mandatory Guide Read Checkbox */
@@ -3656,7 +4123,10 @@
           : 'Please check the box at the bottom of the guide first';
       }
       if (state.guideAcknowledged) {
+        saveUserPreferences();
         playSynthSound('lock');
+      } else {
+        saveUserPreferences();
       }
     }
 
@@ -3742,19 +4212,26 @@
 
     function openPGNModal(mode) {
       const modal = document.getElementById('pgn-modal');
+      const titleEl = document.getElementById('pgn-modal-title');
+      const descEl = document.getElementById('pgn-modal-desc');
       const textarea = document.getElementById('pgn-textarea');
       const feedback = document.getElementById('pgn-feedback');
       feedback.classList.add('hidden');
 
-      if (mode === 'export') {
-        textarea.value = generateConnect4DPGN();
+      if (mode === 'import') {
+        if (titleEl) titleEl.textContent = 'IMPORT CONNECT 4D PGN';
+        if (descEl) descEl.textContent = 'Paste a Connect4D PGN string or 4D coordinates (X,Y,Z,W) below, then click Load / Import PGN:';
+        textarea.value = '';
       } else {
+        if (titleEl) titleEl.textContent = 'EXPORT CONNECT 4D PGN';
+        if (descEl) descEl.textContent = 'Copy the Connect4D PGN below to save or share this match:';
         textarea.value = generateConnect4DPGN();
-        textarea.select();
       }
 
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+      textarea.focus();
+      if (mode !== 'import') textarea.select();
     }
 
     function closePGNModal() {
@@ -3785,7 +4262,7 @@
 
       const physicsMatch = raw.match(/\[Physics\s+"(gravity|free)"\]/i);
       if (physicsMatch) {
-        setPhysicsMode(physicsMatch[1].toLowerCase());
+        setPhysicsMode(physicsMatch[1].toLowerCase(), true);
       }
 
       const body = raw.replace(/\[[^\]]*\]/g, ' ');
@@ -3811,6 +4288,7 @@
         clearTimeout(aiTimeoutId);
         aiTimeoutId = null;
       }
+      state.aiThinking = false;
       state.board.fill(0);
       state.moveHistory = [];
       state.redoStack = [];
@@ -3829,8 +4307,14 @@
         state.moveHistory.push({ cell: c, player: p });
       }
 
+      bumpBoardVersion();
       recalculateGameStatusFromBoard();
       syncAllUI();
+      if (typeof P2P !== 'undefined' && P2P.isConnected()) {
+        P2P.forceResync('pgn');
+      } else {
+        scheduleAIIfNeeded();
+      }
       playSynthSound('lock');
       feedback.textContent = `Successfully imported ${state.moveHistory.length} moves!`;
       feedback.className = 'text-xs font-mono font-bold text-emerald-400';
@@ -3909,17 +4393,9 @@
           clearTimeout(aiTimeoutId);
           aiTimeoutId = null;
         }
+        state.aiThinking = false;
 
-        setPhysicsMode(physBit === 1 ? 'free' : 'gravity');
-        setConfirmMove(confirmBit === 1);
-        setAIDifficulty(aiDiffBits === 0 ? 'casual' : (aiDiffBits === 1 ? 'tactical' : 'master'));
-
-        const targetPlayerMode = pModeBits === 0 ? '1p' : (pModeBits === 1 ? '2p' : 'ai');
-        setPlayerMode(targetPlayerMode);
-        if (targetPlayerMode === 'ai') {
-          state.aiPaused = true;
-        }
-
+        // Rebuild board, history, and redo stack BEFORE applying playerMode so AI scheduling sees the decoded state
         state.board.fill(0);
         state.moveHistory = [];
         state.redoStack = [];
@@ -3945,8 +4421,15 @@
           }
         }
 
+        bumpBoardVersion();
         recalculateGameStatusFromBoard();
-        syncAllUI();
+
+        setPhysicsMode(physBit === 1 ? 'free' : 'gravity', true);
+        setConfirmMove(confirmBit === 1);
+        setAIDifficulty(aiDiffBits === 0 ? 'casual' : (aiDiffBits === 1 ? 'tactical' : 'master'));
+
+        const targetPlayerMode = pModeBits === 0 ? '1p' : (pModeBits === 1 ? '2p' : 'ai');
+        setPlayerMode(targetPlayerMode, { pauseAI: targetPlayerMode === 'ai' });
         return true;
       } catch (e) {
         return false;
@@ -4018,6 +4501,1002 @@
     }
 
     /* ==========================================================================
+       10C. TWO-BROWSER P2P MULTIPLAYER (SERVERLESS WEBRTC + JSON-RPC 2.0)
+       ========================================================================== */
+    function toggleP2PModal(show) {
+      const modal = document.getElementById('p2p-modal');
+      if (!modal) return;
+      if (show) {
+        P2P.syncUI();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    const P2P = (() => {
+      const ICE_CONFIG = {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' }
+        ]
+      };
+
+      const PROTOCOL_VERSION = 1;
+      let pc = null;
+      let dc = null;
+      let role = null;           // 'host' | 'guest' | null
+      let hostSeat = 1;          // 1 or 2
+      let localSeat = 1;         // 1 or 2 (hostSeat for host, opposite for guest)
+      let connected = false;
+      let status = 'local';      // 'local' | 'gathering' | 'waiting_answer' | 'waiting_host' | 'connecting' | 'connected'
+      let activeTab = 'host';    // 'host' | 'join'
+      let lastRttMs = null;
+      let nextRpcId = 1;
+      const pendingRequests = new Map();
+      const chatMessages = [];
+      let lastTurnToastAt = 0;
+
+      function isModalOpen() {
+        const modal = document.getElementById('p2p-modal');
+        return Boolean(modal && !modal.classList.contains('hidden'));
+      }
+
+      function toBase64Url(bytes) {
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      function fromBase64Url(str) {
+        let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4 !== 0) b64 += '=';
+        const binary = atob(b64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        return bytes;
+      }
+
+      async function encodeSignal(payload) {
+        const json = JSON.stringify(payload);
+        const rawBytes = new TextEncoder().encode(json);
+        if (typeof CompressionStream === 'function') {
+          try {
+            const cs = new CompressionStream('deflate-raw');
+            const writer = cs.writable.getWriter();
+            writer.write(rawBytes);
+            writer.close();
+            const compressed = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+            if (compressed.length < rawBytes.length) {
+              return 'C4DZ1:' + toBase64Url(compressed);
+            }
+          } catch (e) {
+            // Fall back to uncompressed Base64URL
+          }
+        }
+        return 'C4D1:' + toBase64Url(rawBytes);
+      }
+
+      async function decodeSignal(rawText) {
+        const cleaned = (rawText || '').trim().replace(/\s+/g, '');
+        if (!cleaned) throw new Error('Code field is empty.');
+
+        if (cleaned.startsWith('C4DZ1:')) {
+          if (typeof DecompressionStream !== 'function') {
+            throw new Error('This browser does not support compressed WebRTC codes.');
+          }
+          const bytes = fromBase64Url(cleaned.slice(6));
+          const ds = new DecompressionStream('deflate-raw');
+          const writer = ds.writable.getWriter();
+          writer.write(bytes);
+          writer.close();
+          const decompressed = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+          return JSON.parse(new TextDecoder().decode(decompressed));
+        }
+
+        if (cleaned.startsWith('C4D1:')) {
+          const bytes = fromBase64Url(cleaned.slice(5));
+          return JSON.parse(new TextDecoder().decode(bytes));
+        }
+
+        if (cleaned.startsWith('{')) {
+          return JSON.parse(rawText.trim());
+        }
+
+        throw new Error('Unrecognized code format. Make sure you copied the full Offer/Answer Code.');
+      }
+
+      function waitForIceGathering(peerConn, maxWaitMs = 2600) {
+        return new Promise((resolve) => {
+          if (peerConn.iceGatheringState === 'complete') {
+            resolve();
+            return;
+          }
+          let done = false;
+          let graceTimer = null;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            clearTimeout(hardTimer);
+            if (graceTimer) clearTimeout(graceTimer);
+            peerConn.removeEventListener('icegatheringstatechange', onStateChange);
+            peerConn.removeEventListener('icecandidate', onCandidate);
+            resolve();
+          };
+          const onStateChange = () => {
+            if (peerConn.iceGatheringState === 'complete') finish();
+          };
+          const onCandidate = (ev) => {
+            if (!ev.candidate) {
+              finish();
+            } else if (!graceTimer) {
+              // Wait briefly for STUN srflx candidates after first local candidate
+              graceTimer = setTimeout(finish, 1400);
+            }
+          };
+          const hardTimer = setTimeout(finish, maxWaitMs);
+          peerConn.addEventListener('icegatheringstatechange', onStateChange);
+          peerConn.addEventListener('icecandidate', onCandidate);
+        });
+      }
+
+      function setFeedback(message, tone = 'info') {
+        const el = document.getElementById('p2p-feedback');
+        if (!el) return;
+        if (!message) {
+          el.classList.add('hidden');
+          el.textContent = '';
+          return;
+        }
+        el.textContent = message;
+        el.classList.remove('hidden');
+        if (tone === 'error') {
+          el.style.cssText = 'background: rgba(239,68,68,0.14); color: #ef4444; border: 1px solid rgba(239,68,68,0.45);';
+        } else if (tone === 'success') {
+          el.style.cssText = 'background: rgba(16,185,129,0.14); color: #10b981; border: 1px solid rgba(16,185,129,0.45);';
+        } else if (tone === 'warn') {
+          el.style.cssText = 'background: rgba(245,158,11,0.15); color: #d97706; border: 1px solid rgba(245,158,11,0.45);';
+        } else {
+          el.style.cssText = 'background: var(--p1-soft); color: var(--p1-color); border: 1px solid var(--p1-color);';
+        }
+      }
+
+      function showToast(text, tone = 'info', clickable = false) {
+        const container = document.getElementById('p2p-toast-container');
+        if (!container) return;
+        const item = document.createElement('div');
+        item.className = 'p2p-toast-item glass-panel px-3 py-2 text-xs font-mono font-bold shadow-xl flex items-center justify-between gap-2' + (clickable ? ' cursor-pointer' : '');
+        if (tone === 'error') {
+          item.style.borderColor = '#ef4444';
+        } else if (tone === 'success') {
+          item.style.borderColor = '#10b981';
+        } else if (tone === 'warn') {
+          item.style.borderColor = '#f59e0b';
+        } else {
+          item.style.borderColor = 'var(--p1-color)';
+        }
+        const span = document.createElement('span');
+        span.textContent = text;
+        span.style.color = 'var(--text-main)';
+        item.appendChild(span);
+        if (clickable) {
+          item.addEventListener('click', () => {
+            toggleP2PModal(true);
+            item.remove();
+          });
+        }
+        container.appendChild(item);
+        while (container.children.length > 3) {
+          container.firstChild.remove();
+        }
+        setTimeout(() => {
+          item.style.transition = 'opacity 0.25s ease';
+          item.style.opacity = '0';
+          setTimeout(() => item.remove(), 260);
+        }, 3600);
+      }
+
+      function appendLog(tag, text, accent = 'muted') {
+        const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        chatMessages.push({ ts, tag, text, accent });
+        if (chatMessages.length > 80) chatMessages.shift();
+        renderChatLog();
+      }
+
+      function renderChatLog() {
+        const logEl = document.getElementById('p2p-chat-log');
+        if (!logEl) return;
+        logEl.innerHTML = '';
+        if (chatMessages.length === 0) {
+          const empty = document.createElement('div');
+          empty.style.color = 'var(--text-muted)';
+          empty.textContent = 'Linked! Moves, undos, resets, pings, and chat messages appear here.';
+          logEl.appendChild(empty);
+          return;
+        }
+        for (const entry of chatMessages) {
+          const row = document.createElement('div');
+          row.className = 'leading-snug break-words';
+          const timeSpan = document.createElement('span');
+          timeSpan.textContent = `[${entry.ts}] `;
+          timeSpan.style.color = 'var(--text-faint)';
+          const tagSpan = document.createElement('strong');
+          tagSpan.textContent = `${entry.tag} `;
+          if (entry.accent === 'p1') tagSpan.style.color = 'var(--p1-color)';
+          else if (entry.accent === 'p2') tagSpan.style.color = 'var(--p2-color)';
+          else if (entry.accent === 'ok') tagSpan.style.color = '#10b981';
+          else if (entry.accent === 'warn') tagSpan.style.color = '#f59e0b';
+          else tagSpan.style.color = 'var(--text-muted)';
+          const msgSpan = document.createElement('span');
+          msgSpan.textContent = entry.text;
+          msgSpan.style.color = 'var(--text-main)';
+          row.appendChild(timeSpan);
+          row.appendChild(tagSpan);
+          row.appendChild(msgSpan);
+          logEl.appendChild(row);
+        }
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      function sendRaw(obj) {
+        if (!dc || dc.readyState !== 'open') return false;
+        try {
+          dc.send(JSON.stringify(obj));
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function sendNotification(method, params = {}) {
+        return sendRaw({ jsonrpc: '2.0', method, params });
+      }
+
+      function sendRequest(method, params = {}) {
+        return new Promise((resolve, reject) => {
+          const id = nextRpcId++;
+          if (!sendRaw({ jsonrpc: '2.0', id, method, params })) {
+            reject(new Error('DataChannel is not open.'));
+            return;
+          }
+          const timer = setTimeout(() => {
+            pendingRequests.delete(id);
+            reject(new Error(`RPC timeout for ${method}`));
+          }, 8000);
+          pendingRequests.set(id, { resolve, reject, timer });
+        });
+      }
+
+      function sendResponse(id, result) {
+        if (id === undefined || id === null) return;
+        sendRaw({ jsonrpc: '2.0', id, result });
+      }
+
+      function sendError(id, code, message) {
+        if (id === undefined || id === null) return;
+        sendRaw({ jsonrpc: '2.0', id, error: { code, message } });
+      }
+
+      function buildSnapshot(reason = 'resync') {
+        return {
+          physicsMode: state.physicsMode,
+          moveHistory: state.moveHistory.map(m => ({ cell: m.cell, player: m.player })),
+          redoStack: state.redoStack.map(m => ({ cell: m.cell, player: m.player })),
+          hostSeat,
+          reason
+        };
+      }
+
+      function applySnapshot(snap) {
+        if (!snap || !Array.isArray(snap.moveHistory)) return;
+        if (aiTimeoutId) {
+          clearTimeout(aiTimeoutId);
+          aiTimeoutId = null;
+        }
+        state.aiThinking = false;
+        if (snap.hostSeat === 1 || snap.hostSeat === 2) {
+          hostSeat = snap.hostSeat;
+          localSeat = role === 'host' ? hostSeat : (hostSeat === 1 ? 2 : 1);
+        }
+        if (snap.physicsMode === 'gravity' || snap.physicsMode === 'free') {
+          setPhysicsMode(snap.physicsMode, true);
+        }
+        state.board.fill(0);
+        state.moveHistory = [];
+        state.redoStack = [];
+        state.hintCell = -1;
+        state.selectedTargetCell = -1;
+        state.fallingTokens = [];
+
+        for (const m of snap.moveHistory) {
+          if (m && Number.isInteger(m.cell) && m.cell >= 0 && m.cell < TOTAL_CELLS && (m.player === 1 || m.player === 2)) {
+            state.board[m.cell] = m.player;
+            state.moveHistory.push({ cell: m.cell, player: m.player });
+          }
+        }
+        if (Array.isArray(snap.redoStack)) {
+          for (const m of snap.redoStack) {
+            if (m && Number.isInteger(m.cell) && m.cell >= 0 && m.cell < TOTAL_CELLS && (m.player === 1 || m.player === 2)) {
+              state.redoStack.push({ cell: m.cell, player: m.player });
+            }
+          }
+        }
+        bumpBoardVersion();
+        recalculateGameStatusFromBoard();
+        syncAllUI();
+      }
+
+      function handleRpcMessage(rawData) {
+        let msg;
+        try {
+          msg = JSON.parse(rawData);
+        } catch (e) {
+          return;
+        }
+        if (!msg || msg.jsonrpc !== '2.0') return;
+
+        // Response to a pending request
+        if (msg.id !== undefined && !msg.method) {
+          const pending = pendingRequests.get(msg.id);
+          if (pending) {
+            clearTimeout(pending.timer);
+            pendingRequests.delete(msg.id);
+            if (msg.error) pending.reject(new Error(msg.error.message || 'RPC error'));
+            else pending.resolve(msg.result);
+          }
+          return;
+        }
+
+        const { method, params = {}, id } = msg;
+        switch (method) {
+          case 'session.hello': {
+            if (role === 'guest' && (params.hostSeat === 1 || params.hostSeat === 2)) {
+              hostSeat = params.hostSeat;
+              localSeat = hostSeat === 1 ? 2 : 1;
+            }
+            appendLog('[SYS]', `Handshake complete with ${params.role || 'peer'}. You control Player ${localSeat}.`, 'ok');
+            syncAllUI();
+            if (id !== undefined) sendResponse(id, { ok: true, role, localSeat, version: PROTOCOL_VERSION });
+            break;
+          }
+          case 'session.bye': {
+            appendLog('[SYS]', 'Peer disconnected cleanly.', 'warn');
+            showToast('Peer disconnected — returned to Local mode.', 'warn');
+            disconnect(false);
+            break;
+          }
+          case 'session.swapSides': {
+            if (params.hostSeat === 1 || params.hostSeat === 2) {
+              hostSeat = params.hostSeat;
+              localSeat = role === 'host' ? hostSeat : (hostSeat === 1 ? 2 : 1);
+              appendLog('[SYS]', `Sides swapped! You are now Player ${localSeat}.`, localSeat === 1 ? 'p1' : 'p2');
+              playSynthSound('lock');
+              syncAllUI();
+              showToast(`🔄 Sides swapped — you are now Player ${localSeat}!`, 'info');
+            }
+            if (id !== undefined) sendResponse(id, { ok: true });
+            break;
+          }
+          case 'game.syncState': {
+            applySnapshot(params);
+            const reason = params.reason || 'resync';
+            appendLog('[SYNC]', `Board synchronized (${state.moveHistory.length} moves, ${state.physicsMode}, ${reason}).`, 'ok');
+            if (reason !== 'init') {
+              showToast(`🔁 Board resynced (${state.moveHistory.length} moves).`, 'info');
+            }
+            if (id !== undefined) sendResponse(id, { ok: true });
+            break;
+          }
+          case 'game.requestResync': {
+            sendNotification('game.syncState', buildSnapshot('resync'));
+            appendLog('[SYNC]', 'Sent full board snapshot to peer.', 'muted');
+            if (id !== undefined) sendResponse(id, { ok: true });
+            break;
+          }
+          case 'game.move': {
+            const { cell, player, moveIndex } = params;
+            const valid =
+              Number.isInteger(cell) &&
+              cell >= 0 &&
+              cell < TOTAL_CELLS &&
+              player === state.currentPlayer &&
+              moveIndex === state.moveHistory.length &&
+              state.board[cell] === 0 &&
+              !state.gameOver;
+
+            if (!valid) {
+              appendLog('[SYNC]', 'State mismatch detected on move — requesting full resync...', 'warn');
+              sendNotification('game.requestResync', {});
+              if (id !== undefined) sendError(id, -32001, 'State mismatch; resync requested');
+              return;
+            }
+            commitMove(cell, true);
+            const c = fromIndex(cell);
+            appendLog('[MOVE]', `P${player} played (${c.x + 1},${c.y + 1},${c.z + 1},${c.w + 1}).`, player === 1 ? 'p1' : 'p2');
+            if (id !== undefined) sendResponse(id, { ok: true });
+            break;
+          }
+          case 'game.undo': {
+            undoMove(true);
+            appendLog('[SYNC]', 'Peer stepped back 1 move.', 'muted');
+            if (id !== undefined) sendResponse(id, { ok: true });
+            break;
+          }
+          case 'game.redo': {
+            redoMove(true);
+            appendLog('[SYNC]', 'Peer stepped forward 1 move.', 'muted');
+            if (id !== undefined) sendResponse(id, { ok: true });
+            break;
+          }
+          case 'game.jump': {
+            if (Number.isInteger(params.targetMoveCount)) {
+              jumpToState(params.targetMoveCount, true);
+              appendLog('[SYNC]', `Peer jumped timeline to State #${params.targetMoveCount}.`, 'muted');
+            }
+            if (id !== undefined) sendResponse(id, { ok: true });
+            break;
+          }
+          case 'game.reset': {
+            resetGame(true);
+            appendLog('[SYNC]', 'Peer started a new synced game.', 'ok');
+            showToast('🆕 Peer started a new game!', 'info');
+            if (id !== undefined) sendResponse(id, { ok: true });
+            break;
+          }
+          case 'game.setPhysics': {
+            if (params.physicsMode === 'gravity' || params.physicsMode === 'free') {
+              setPhysicsMode(params.physicsMode, true);
+              appendLog('[SYNC]', `Physics changed to ${params.physicsMode === 'gravity' ? 'Gravity Y-Drop' : 'Free 4D Qubic'}.`, 'muted');
+              showToast(`Physics: ${params.physicsMode === 'gravity' ? 'Gravity Y-Drop' : 'Free 4D Qubic'}`, 'info');
+            }
+            if (id !== undefined) sendResponse(id, { ok: true });
+            break;
+          }
+          case 'p2p.ping': {
+            if (id !== undefined) {
+              sendResponse(id, { pong: true, t: params.t || Date.now() });
+            }
+            appendLog('[PING]', 'Received ping from peer (replied pong).', 'muted');
+            break;
+          }
+          case 'p2p.chat': {
+            const text = String(params.text || '').trim().slice(0, 240);
+            if (!text) break;
+            const seat = params.senderSeat === 1 || params.senderSeat === 2 ? params.senderSeat : (localSeat === 1 ? 2 : 1);
+            appendLog(`[P${seat} PEER]`, text, seat === 1 ? 'p1' : 'p2');
+            playSynthSound('hover');
+            if (!isModalOpen()) {
+              showToast(`💬 P${seat}: ${text}`, 'info', true);
+            }
+            if (id !== undefined) sendResponse(id, { ok: true });
+            break;
+          }
+          default:
+            if (id !== undefined) sendError(id, -32601, `Unknown method: ${method}`);
+        }
+      }
+
+      function attachDataChannel(channel) {
+        dc = channel;
+        dc.onopen = () => {
+          connected = true;
+          status = 'connected';
+          lastRttMs = null;
+          setFeedback('Connected! Two-browser match is now live.', 'success');
+          if (state.playerMode !== '2p') {
+            setPlayerMode('2p');
+          }
+          appendLog('[SYS]', `DataChannel open! You are Player ${localSeat} (${role === 'host' ? 'Host' : 'Guest'}).`, 'ok');
+          playSynthSound('lock');
+          syncAllUI();
+          showToast(`🌐 P2P Connected! You are Player ${localSeat}.`, 'success');
+
+          // Host sends handshake + authoritative initial state snapshot
+          sendNotification('session.hello', { role, hostSeat, version: PROTOCOL_VERSION });
+          if (role === 'host') {
+            sendNotification('game.syncState', buildSnapshot('init'));
+          }
+          // Measure initial RTT
+          setTimeout(() => {
+            if (connected) sendPing(true);
+          }, 250);
+        };
+
+        dc.onmessage = (ev) => {
+          handleRpcMessage(ev.data);
+        };
+
+        dc.onclose = () => {
+          if (connected) {
+            appendLog('[SYS]', 'DataChannel closed.', 'warn');
+            showToast('P2P link closed — returned to Local mode.', 'warn');
+            disconnect(false);
+          }
+        };
+
+        dc.onerror = () => {
+          setFeedback('WebRTC DataChannel error occurred.', 'error');
+        };
+      }
+
+      function createPeerConnection() {
+        cleanupConnectionOnly();
+        pc = new RTCPeerConnection(ICE_CONFIG);
+
+        pc.oniceconnectionstatechange = () => {
+          syncUI();
+          if (!pc) return;
+          const iceState = pc.iceConnectionState;
+          if (iceState === 'failed') {
+            setFeedback('ICE connection failed. Strict Symmetric NAT or a UDP-blocking firewall may be blocking direct P2P.', 'error');
+            if (connected) {
+              showToast('P2P connection lost (ICE failed).', 'error');
+              disconnect(false);
+            }
+          } else if (iceState === 'disconnected' && connected) {
+            appendLog('[SYS]', 'Peer ICE state disconnected — waiting briefly...', 'warn');
+          } else if (iceState === 'closed' && connected) {
+            disconnect(false);
+          }
+        };
+
+        pc.onconnectionstatechange = () => {
+          syncUI();
+          if (pc && pc.connectionState === 'failed' && connected) {
+            showToast('P2P peer connection failed.', 'error');
+            disconnect(false);
+          }
+        };
+
+        return pc;
+      }
+
+      function cleanupConnectionOnly() {
+        for (const [, p] of pendingRequests) {
+          clearTimeout(p.timer);
+          p.reject(new Error('Disconnected'));
+        }
+        pendingRequests.clear();
+        if (dc) {
+          try {
+            dc.onopen = dc.onmessage = dc.onclose = dc.onerror = null;
+            dc.close();
+          } catch (e) {}
+          dc = null;
+        }
+        if (pc) {
+          try {
+            pc.oniceconnectionstatechange = pc.onconnectionstatechange = pc.ondatachannel = null;
+            pc.close();
+          } catch (e) {}
+          pc = null;
+        }
+      }
+
+      function switchTab(tab) {
+        activeTab = tab === 'join' ? 'join' : 'host';
+        setFeedback('');
+        syncUI();
+      }
+
+      function selectHostSeat(seat) {
+        if (connected) return;
+        hostSeat = seat === 2 ? 2 : 1;
+        if (role === 'host') localSeat = hostSeat;
+        syncUI();
+      }
+
+      async function createOffer() {
+        if (typeof RTCPeerConnection === 'undefined') {
+          setFeedback('WebRTC (RTCPeerConnection) is not supported in this browser.', 'error');
+          return;
+        }
+        try {
+          role = 'host';
+          localSeat = hostSeat;
+          status = 'gathering';
+          setFeedback('Gathering local & STUN ICE candidates...', 'info');
+          syncUI();
+
+          const conn = createPeerConnection();
+          const channel = conn.createDataChannel('connect4d-rpc', { ordered: true });
+          attachDataChannel(channel);
+
+          const offer = await conn.createOffer();
+          await conn.setLocalDescription(offer);
+          await waitForIceGathering(conn);
+
+          const code = await encodeSignal({
+            v: PROTOCOL_VERSION,
+            type: 'offer',
+            hostSeat,
+            physicsMode: state.physicsMode,
+            sdp: conn.localDescription.sdp
+          });
+
+          const outEl = document.getElementById('p2p-offer-out');
+          const copyBtn = document.getElementById('p2p-btn-copy-offer');
+          const connectBtn = document.getElementById('p2p-btn-connect');
+          if (outEl) outEl.value = code;
+          if (copyBtn) copyBtn.disabled = false;
+          if (connectBtn) connectBtn.disabled = false;
+
+          status = 'waiting_answer';
+          setFeedback('Offer Code ready! Copy and send it to Player 2, then paste their Answer Code below.', 'success');
+          playSynthSound('lock');
+          syncUI();
+        } catch (err) {
+          status = 'local';
+          setFeedback(`Failed to create Offer: ${err.message}`, 'error');
+          syncUI();
+        }
+      }
+
+      async function acceptOfferAndCreateAnswer() {
+        if (typeof RTCPeerConnection === 'undefined') {
+          setFeedback('WebRTC (RTCPeerConnection) is not supported in this browser.', 'error');
+          return;
+        }
+        const offerIn = document.getElementById('p2p-offer-in');
+        try {
+          const decoded = await decodeSignal(offerIn ? offerIn.value : '');
+          if (decoded.type !== 'offer' || !decoded.sdp) {
+            throw new Error('This is not a valid Host Offer Code.');
+          }
+
+          role = 'guest';
+          hostSeat = decoded.hostSeat === 2 ? 2 : 1;
+          localSeat = hostSeat === 1 ? 2 : 1;
+          status = 'gathering';
+          setFeedback('Accepting Offer & gathering ICE candidates for Answer...', 'info');
+          syncUI();
+
+          const conn = createPeerConnection();
+          conn.ondatachannel = (ev) => {
+            attachDataChannel(ev.channel);
+          };
+
+          await conn.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: decoded.sdp }));
+          const answer = await conn.createAnswer();
+          await conn.setLocalDescription(answer);
+          await waitForIceGathering(conn);
+
+          const answerCode = await encodeSignal({
+            v: PROTOCOL_VERSION,
+            type: 'answer',
+            sdp: conn.localDescription.sdp
+          });
+
+          const outEl = document.getElementById('p2p-answer-out');
+          const copyBtn = document.getElementById('p2p-btn-copy-answer');
+          if (outEl) outEl.value = answerCode;
+          if (copyBtn) copyBtn.disabled = false;
+
+          status = 'waiting_host';
+          setFeedback(`Answer Code ready! You will play as Player ${localSeat}. Copy and send it back to the Host.`, 'success');
+          playSynthSound('lock');
+          syncUI();
+        } catch (err) {
+          status = 'local';
+          setFeedback(`Could not accept Offer: ${err.message}`, 'error');
+          syncUI();
+        }
+      }
+
+      async function acceptAnswer() {
+        const answerIn = document.getElementById('p2p-answer-in');
+        try {
+          if (!pc || role !== 'host') {
+            throw new Error('Generate an Offer Code first before pasting an Answer.');
+          }
+          const decoded = await decodeSignal(answerIn ? answerIn.value : '');
+          if (decoded.type !== 'answer' || !decoded.sdp) {
+            throw new Error('This is not a valid Peer Answer Code.');
+          }
+          status = 'connecting';
+          setFeedback('Applying Answer Code and opening WebRTC DataChannel...', 'info');
+          syncUI();
+
+          await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: decoded.sdp }));
+        } catch (err) {
+          status = 'waiting_answer';
+          setFeedback(`Could not connect: ${err.message}`, 'error');
+          syncUI();
+        }
+      }
+
+      function copyField(elementId, label) {
+        const el = document.getElementById(elementId);
+        if (!el || !el.value) return;
+        const done = () => {
+          playSynthSound('lock');
+          setFeedback(`📋 Copied ${label} to clipboard!`, 'success');
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(el.value).then(done).catch(() => {
+            el.select();
+            document.execCommand('copy');
+            done();
+          });
+        } else {
+          el.select();
+          document.execCommand('copy');
+          done();
+        }
+      }
+
+      function swapSides() {
+        if (!connected) return;
+        hostSeat = hostSeat === 1 ? 2 : 1;
+        localSeat = role === 'host' ? hostSeat : (hostSeat === 1 ? 2 : 1);
+        sendNotification('session.swapSides', { hostSeat });
+        appendLog('[SYS]', `Swapped sides! You are now Player ${localSeat}.`, localSeat === 1 ? 'p1' : 'p2');
+        playSynthSound('lock');
+        syncAllUI();
+      }
+
+      function forceResync(reason = 'resync') {
+        if (!connected) return;
+        sendNotification('game.syncState', buildSnapshot(reason));
+        appendLog('[SYNC]', `Pushed full board snapshot (${state.moveHistory.length} moves) to peer.`, 'ok');
+        setFeedback('Full game state pushed to peer.', 'success');
+      }
+
+      async function sendPing(silent = false) {
+        if (!connected) return;
+        const start = performance.now();
+        try {
+          await sendRequest('p2p.ping', { t: Date.now() });
+          lastRttMs = Math.max(1, Math.round(performance.now() - start));
+          if (!silent) {
+            appendLog('[PING]', `Peer pong received — RTT ${lastRttMs} ms.`, 'ok');
+            setFeedback(`📡 Peer reachable! Round-trip ping: ${lastRttMs} ms.`, 'success');
+          }
+          syncUI();
+        } catch (err) {
+          if (!silent) {
+            appendLog('[PING]', `Ping timed out: ${err.message}`, 'warn');
+            setFeedback('Ping timed out — peer may be disconnected.', 'warn');
+          }
+        }
+      }
+
+      function sendChat(text) {
+        if (!connected) return;
+        const cleaned = String(text || '').trim().slice(0, 240);
+        if (!cleaned) return;
+        sendNotification('p2p.chat', { text: cleaned, senderSeat: localSeat, ts: Date.now() });
+        appendLog(`[P${localSeat} YOU]`, cleaned, localSeat === 1 ? 'p1' : 'p2');
+      }
+
+      function submitChatInput() {
+        const input = document.getElementById('p2p-chat-input');
+        if (!input) return;
+        const val = input.value.trim();
+        if (!val) return;
+        input.value = '';
+        sendChat(val);
+      }
+
+      function resetSetup() {
+        if (connected) {
+          disconnect(true);
+          return;
+        }
+        cleanupConnectionOnly();
+        role = null;
+        status = 'local';
+        const ids = ['p2p-offer-out', 'p2p-answer-in', 'p2p-offer-in', 'p2p-answer-out'];
+        ids.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.value = '';
+        });
+        const copyOffer = document.getElementById('p2p-btn-copy-offer');
+        const copyAns = document.getElementById('p2p-btn-copy-answer');
+        const connBtn = document.getElementById('p2p-btn-connect');
+        if (copyOffer) copyOffer.disabled = true;
+        if (copyAns) copyAns.disabled = true;
+        if (connBtn) connBtn.disabled = true;
+        setFeedback('');
+        syncUI();
+      }
+
+      function disconnect(sendBye = true) {
+        if (sendBye && connected) {
+          sendNotification('session.bye', {});
+        }
+        const wasConnected = connected;
+        connected = false;
+        status = 'local';
+        role = null;
+        lastRttMs = null;
+        cleanupConnectionOnly();
+
+        const ids = ['p2p-offer-out', 'p2p-answer-in', 'p2p-offer-in', 'p2p-answer-out'];
+        ids.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.value = '';
+        });
+        const copyOffer = document.getElementById('p2p-btn-copy-offer');
+        const copyAns = document.getElementById('p2p-btn-copy-answer');
+        const connBtn = document.getElementById('p2p-btn-connect');
+        if (copyOffer) copyOffer.disabled = true;
+        if (copyAns) copyAns.disabled = true;
+        if (connBtn) connBtn.disabled = true;
+
+        if (wasConnected) {
+          // Restore local labels
+          setPlayerMode('2p');
+          setFeedback('Disconnected from peer — back in Local mode.', 'info');
+          if (sendBye) showToast('🔌 Disconnected — returned to Local mode.', 'info');
+        }
+        syncAllUI();
+      }
+
+      function notifyMove(cell, player, moveIndex) {
+        if (!connected) return;
+        sendNotification('game.move', { cell, player, moveIndex });
+        const c = fromIndex(cell);
+        appendLog('[MOVE]', `You (P${player}) played (${c.x + 1},${c.y + 1},${c.z + 1},${c.w + 1}).`, player === 1 ? 'p1' : 'p2');
+      }
+
+      function notifyAction(method, params = {}) {
+        if (!connected) return;
+        sendNotification(method, params);
+      }
+
+      function notifyNotYourTurn() {
+        const now = Date.now();
+        if (now - lastTurnToastAt < 1400) return;
+        lastTurnToastAt = now;
+        playSynthSound('hover');
+        showToast(`⏳ Wait for Player ${state.currentPlayer}'s turn (you are Player ${localSeat}).`, 'warn');
+      }
+
+      function syncUI() {
+        const headerBtn = document.getElementById('btn-p2p-open');
+        const headerDot = document.getElementById('p2p-header-dot');
+        const headerLbl = document.getElementById('p2p-header-label');
+        const modalDot = document.getElementById('p2p-modal-dot');
+        const statusPill = document.getElementById('p2p-status-pill');
+        const setupView = document.getElementById('p2p-setup-view');
+        const connView = document.getElementById('p2p-connected-view');
+        const resetBtn = document.getElementById('p2p-btn-reset-setup');
+
+        if (connected) {
+          if (headerDot) headerDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+          if (modalDot) modalDot.className = 'w-3 h-3 rounded-full bg-emerald-400 shrink-0';
+          if (headerLbl) headerLbl.textContent = `🌐 P2P: P${localSeat}`;
+          if (headerBtn) headerBtn.style.borderColor = '#10b981';
+          if (statusPill) {
+            statusPill.textContent = `LINKED • P${localSeat}`;
+            statusPill.style.cssText = 'background: rgba(16,185,129,0.16); color: #10b981; border: 1px solid rgba(16,185,129,0.5);';
+          }
+          if (setupView) setupView.classList.add('hidden');
+          if (connView) connView.classList.remove('hidden');
+          if (resetBtn) resetBtn.classList.add('hidden');
+
+          const seatEl = document.getElementById('p2p-conn-seat');
+          const roleEl = document.getElementById('p2p-conn-role');
+          const turnEl = document.getElementById('p2p-conn-turn');
+          const rttEl = document.getElementById('p2p-conn-rtt');
+          const iceEl = document.getElementById('p2p-conn-ice');
+          if (seatEl) {
+            seatEl.textContent = `PLAYER ${localSeat} (${localSeat === 1 ? 'First' : 'Second'})`;
+            seatEl.style.color = localSeat === 1 ? 'var(--p1-color)' : 'var(--p2-color)';
+          }
+          if (roleEl) roleEl.textContent = `Role: ${role === 'host' ? 'Host' : 'Guest'} • JSON-RPC 2.0`;
+          if (turnEl) {
+            if (state.gameOver) {
+              turnEl.textContent = state.winner === 0 ? 'DRAW' : (state.winner === localSeat ? 'YOU WON!' : 'PEER WON');
+              turnEl.style.color = 'var(--text-main)';
+            } else if (state.currentPlayer === localSeat) {
+              turnEl.textContent = 'YOUR TURN';
+              turnEl.style.color = localSeat === 1 ? 'var(--p1-color)' : 'var(--p2-color)';
+            } else {
+              turnEl.textContent = `WAITING FOR P${state.currentPlayer}`;
+              turnEl.style.color = 'var(--text-muted)';
+            }
+          }
+          if (rttEl) {
+            rttEl.textContent = lastRttMs !== null ? `RTT ${lastRttMs} ms` : 'CONNECTED';
+          }
+          if (iceEl) {
+            iceEl.textContent = `ICE: ${pc ? pc.iceConnectionState : 'open'} • DC: ${dc ? dc.readyState : 'open'}`;
+          }
+          renderChatLog();
+        } else {
+          const isPending = status !== 'local';
+          if (headerDot) headerDot.className = isPending ? 'w-2 h-2 rounded-full bg-amber-400 p2p-dot-pulse shrink-0' : 'w-2 h-2 rounded-full bg-slate-400 shrink-0';
+          if (modalDot) modalDot.className = isPending ? 'w-3 h-3 rounded-full bg-amber-400 p2p-dot-pulse shrink-0' : 'w-3 h-3 rounded-full bg-slate-400 shrink-0';
+          if (headerLbl) headerLbl.textContent = isPending ? '🌐 P2P: Pairing...' : '🌐 P2P: Local';
+          if (headerBtn) headerBtn.style.borderColor = isPending ? '#f59e0b' : 'var(--border-subpanel)';
+          if (statusPill) {
+            const labels = {
+              local: 'LOCAL',
+              gathering: 'GATHERING ICE...',
+              waiting_answer: 'AWAITING ANSWER',
+              waiting_host: 'AWAITING HOST',
+              connecting: 'CONNECTING...'
+            };
+            statusPill.textContent = labels[status] || 'LOCAL';
+            statusPill.style.cssText = isPending
+              ? 'background: rgba(245,158,11,0.16); color: #d97706; border: 1px solid rgba(245,158,11,0.45);'
+              : 'background: var(--bg-subpanel); color: var(--text-muted); border: 1px solid var(--border-subpanel);';
+          }
+          if (setupView) setupView.classList.remove('hidden');
+          if (connView) connView.classList.add('hidden');
+          if (resetBtn) resetBtn.classList.remove('hidden');
+
+          // Tabs
+          const hostTab = document.getElementById('p2p-tab-host');
+          const joinTab = document.getElementById('p2p-tab-join');
+          const hostPanel = document.getElementById('p2p-host-panel');
+          const joinPanel = document.getElementById('p2p-join-panel');
+          const activeTabStyle = 'background: var(--p1-soft); color: var(--p1-color); border: 1px solid var(--p1-color);';
+          const inactiveTabStyle = 'background: transparent; color: var(--text-muted); border: 1px solid transparent;';
+          if (hostTab && joinTab) {
+            hostTab.style.cssText = activeTab === 'host' ? activeTabStyle : inactiveTabStyle;
+            joinTab.style.cssText = activeTab === 'join' ? activeTabStyle : inactiveTabStyle;
+          }
+          if (hostPanel && joinPanel) {
+            hostPanel.classList.toggle('hidden', activeTab !== 'host');
+            joinPanel.classList.toggle('hidden', activeTab !== 'join');
+          }
+
+          // Seat selection buttons
+          const seat1Btn = document.getElementById('p2p-seat-p1');
+          const seat2Btn = document.getElementById('p2p-seat-p2');
+          if (seat1Btn && seat2Btn) {
+            seat1Btn.style.cssText = hostSeat === 1
+              ? 'background: var(--p1-soft); color: var(--p1-color); border: 2px solid var(--p1-color);'
+              : 'background: var(--bg-cell); color: var(--text-muted); border: 1px solid var(--border-subpanel);';
+            seat2Btn.style.cssText = hostSeat === 2
+              ? 'background: var(--p2-soft); color: var(--p2-color); border: 2px solid var(--p2-color);'
+              : 'background: var(--bg-cell); color: var(--text-muted); border: 1px solid var(--border-subpanel);';
+          }
+
+          const physBadge = document.getElementById('p2p-host-physics-badge');
+          if (physBadge) {
+            physBadge.textContent = `Physics: ${state.physicsMode === 'gravity' ? 'Gravity Y-Drop' : 'Free 4D Qubic'}`;
+          }
+        }
+      }
+
+      return {
+        initUI: () => syncUI(),
+        syncUI,
+        switchTab,
+        selectHostSeat,
+        createOffer,
+        acceptOfferAndCreateAnswer,
+        acceptAnswer,
+        copyField,
+        swapSides,
+        forceResync,
+        sendPing,
+        sendChat,
+        submitChatInput,
+        resetSetup,
+        disconnect,
+        notifyMove,
+        notifyAction,
+        notifyNotYourTurn,
+        showToast,
+        isConnected: () => connected,
+        getLocalSeat: () => localSeat,
+        canLocalAct: () => !connected || state.currentPlayer === localSeat
+      };
+    })();
+    window.P2P = P2P;
+
+    /* ==========================================================================
        11. KEYBOARD SHORTCUTS HANDLER
        ========================================================================== */
     window.addEventListener('keydown', (e) => {
@@ -4053,6 +5532,11 @@
         const pgnModal = document.getElementById('pgn-modal');
         if (pgnModal && !pgnModal.classList.contains('hidden')) {
           closePGNModal();
+          return;
+        }
+        const p2pModal = document.getElementById('p2p-modal');
+        if (p2pModal && !p2pModal.classList.contains('hidden')) {
+          toggleP2PModal(false);
           return;
         }
         if (state.selectedTargetCell !== -1) {
@@ -4106,6 +5590,10 @@
       } else if (key === 'y') {
         e.preventDefault();
         copyShareableGameLink();
+      } else if (key === 'w') {
+        e.preventDefault();
+        const p2pM = document.getElementById('p2p-modal');
+        toggleP2PModal(p2pM.classList.contains('hidden'));
       } else if (key === '1') {
         e.preventDefault();
         toggleSectionVisibility('2d');
@@ -4178,13 +5666,40 @@
       sync2DMatrixUI();
     });
 
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) request3DRender();
+      });
+    }
+
+    function bindModalBackdropDismiss(modalId, closeFn) {
+      const modal = document.getElementById(modalId);
+      if (!modal || !modal.addEventListener) return;
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeFn();
+      });
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
+      loadUserPreferences();
       build2DMatrixDOM();
       resize3DCanvas();
       syncThemeAestheticButtons();
       syncAssistButtonsUI();
-      setPhysicsMode('gravity');
-      setConfirmMove(true);
+      syncSoundButtonUI();
+      setPhysicsMode('gravity', true);
+      isBootstrappingPrefs = true;
+      setConfirmMove(state.confirmMove);
+      setAIDifficulty(state.aiDifficulty);
+      set3DLayout(state.layout3D);
+      isBootstrappingPrefs = false;
+
+      // Click outside modal content to dismiss
+      bindModalBackdropDismiss('settings-modal', () => toggleSettingsModal(false));
+      bindModalBackdropDismiss('inspector-modal', () => toggleInspectorModal(false));
+      bindModalBackdropDismiss('pgn-modal', () => closePGNModal());
+      bindModalBackdropDismiss('p2p-modal', () => toggleP2PModal(false));
+      bindModalBackdropDismiss('guide-modal', () => toggleGuideModal(false));
 
       // Observe panel resize events (e.g. when Victory Banner appears or mobile orientation changes)
       if (window.ResizeObserver) {
@@ -4212,18 +5727,21 @@
       }
 
       syncAllUI();
+      P2P.initUI();
       fit2DMatrixBox();
       updateInspectorUI(-1);
-      requestAnimationFrame(render3DScene);
+      request3DRender();
 
-      if (loadedFromUrl) {
-        // When opening a shared game link from a friend, mark the guide as read so the board is immediately visible
+      if (loadedFromUrl || state.guideAcknowledged) {
+        // Returning players or friends opening a shared link skip straight into the board
         const guideCheck = document.getElementById('guide-read-checkbox');
         if (guideCheck) guideCheck.checked = true;
+        isBootstrappingPrefs = true;
         onGuideCheckboxChange(true);
+        isBootstrappingPrefs = false;
         toggleGuideModal(false);
       } else {
-        // Show the Tesseract Guide when the page loads; user must check the read box before proceeding
+        // First-time visit: show the Tesseract Guide until acknowledged
         toggleGuideModal(true);
       }
     });
