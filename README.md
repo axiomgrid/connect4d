@@ -1,5 +1,4 @@
 # CONNECT 4D 
-Vibecoded by Lorenzo Granado
 
 https://axiomgrid.github.io/connect4d/
 
